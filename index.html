@@ -366,7 +366,7 @@
     }
     .task-checkbox:disabled {
       cursor: not-allowed;
-      opacity: 0.45;
+      opacity: 0.4;
     }
     .task-body { flex: 1; min-width: 0; }
     .task-badges {
@@ -390,6 +390,7 @@
     .badge-detail { background: #f1f5f9; color: #475569; }
     .badge-subtask { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
     .badge-locked { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
+    .badge-order-wait { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
     .badge-deadline-normal { background: #f1f5f9; color: #334155; }
     .badge-deadline-soon { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
     .badge-deadline-urgent { background: var(--danger); color: #fff; }
@@ -821,7 +822,7 @@
       <div id="subview-tasks">
         <section class="settings-section">
           <h3 id="task-form-title">新規タスクの登録</h3>
-          <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）を選んで登録します。</p>
+          <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）を選んで登録します。下の「登録済みタスク」の順番通りに上から完了させる仕組みになります。</p>
           <input type="hidden" id="edit-task-id">
 
           <div class="form-grid">
@@ -864,12 +865,12 @@
 
             <!-- 子チェックリスト作成エリア -->
             <div class="form-row">
-              <label>6. 子チェックリスト（任意・上から順番通りにチェック必須）</label>
+              <label>6. 子チェックリスト（任意・複数項目を追加可能・順番自由）</label>
               <div class="subtask-editor-box">
                 <div id="subtask-editor-list" class="subtask-editor-list"></div>
                 <button type="button" id="add-subtask-field-btn" class="btn-outline btn-xs">＋ 子項目を追加する</button>
               </div>
-              <span class="form-hint">※上の項目から順番にチェックしないと次の項目が押せない仕組みになります（順番を飛ばして完了にできません）。</span>
+              <span class="form-hint">※子チェックリスト内の項目は、どの順番からでも自由にチェックできます。</span>
             </div>
 
             <!-- ロックON/OFFスイッチ -->
@@ -919,7 +920,7 @@
         <!-- 登録済みタスクの並び替え・編集・削除 -->
         <section class="settings-section">
           <h3>登録済みタスクの並び替え・編集・削除</h3>
-          <p class="section-desc">▲▼ボタンで表示順を自由に入れ替えられます。対象者ごとに絞り込んで整理できます。</p>
+          <p class="section-desc">▲▼ボタンで表示順を自由に入れ替えられます。ここで並べた上から順番にタスクを完了していく流れになります。</p>
 
           <div class="form-row" style="margin-bottom: 14px;">
             <label>表示する対象者で絞り込み</label>
@@ -1385,7 +1386,7 @@
     }
 
     // ==========================================
-    // 8. タスクカード描画（ロックON/OFF・管理モードワンタップ解放・順番強制チェックリスト対応）
+    // 8. タスクカード描画（親タスク順番強制・子チェック自由順・ロックON/OFF対応）
     // ==========================================
     document.getElementById('sort-mode-select').addEventListener('change', (e) => {
       sortMode = e.target.value;
@@ -1409,9 +1410,15 @@
         ? `${studentName}：${tabLabel}`
         : tabLabel;
 
+      // このタブに属する全タスク（設定順）
       const allInTab = getStudentTasks(selectedStudent).filter(t => matchesUnivTab(t, selectedUnivTab));
       const completedCount = allInTab.filter(t => t.completed).length;
       statsEl.textContent = allInTab.length > 0 ? `完了 ${completedCount} / ${allInTab.length} 件` : '';
+
+      // 親タスク順番強制の判定（このタブ内の設定順で、最初の未完了タスクと最後の完了タスクを特定）
+      const firstUndoneTask = allInTab.find(t => !t.completed) || null;
+      const doneTasksInOrder = allInTab.filter(t => t.completed);
+      const lastDoneTask = doneTasksInOrder.length > 0 ? doneTasksInOrder[doneTasksInOrder.length - 1] : null;
 
       let visibleTasks = hideCompleted ? allInTab.filter(t => !t.completed) : [...allInTab];
 
@@ -1445,8 +1452,16 @@
         const deadlineInfo = getDeadlineInfo(task.deadline, task.completed);
         const subtasks = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text) : [];
         const allSubDone = subtasks.length === 0 || subtasks.every(s => s.done);
-        // 親タスクがチェック可能か（ロック中、または未完了の子項目が残っている場合は不可）
-        const isMainCheckboxDisabled = isLocked || (!task.completed && subtasks.length > 0 && !allSubDone);
+
+        // 親タスク順番強制：
+        // 未完了なら「このタブの設定順で最初の未完了タスク」のみチェック可能
+        // 完了済なら「このタブの設定順で最後に完了したタスク」のみ未完了に戻せる
+        const isOrderAllowed = !task.completed
+          ? (firstUndoneTask && firstUndoneTask.id === task.id)
+          : (lastDoneTask && lastDoneTask.id === task.id);
+
+        const isWaitingPrevTask = !task.completed && !isLocked && !isOrderAllowed;
+        const isMainCheckboxDisabled = isLocked || !isOrderAllowed || (!task.completed && subtasks.length > 0 && !allSubDone);
 
         const card = document.createElement('div');
         card.className = 'task-card' +
@@ -1473,6 +1488,10 @@
           ? `<span class="badge badge-locked">🔒 ロック中</span>`
           : '';
 
+        const orderWaitBadgeHtml = isWaitingPrevTask
+          ? `<span class="badge badge-order-wait">⏳ 前のタスク完了待ち</span>`
+          : '';
+
         let subtaskBadgeHtml = '';
         if (subtasks.length > 0) {
           const doneSubCount = subtasks.filter(s => s.done).length;
@@ -1487,20 +1506,17 @@
           }
         }
 
-        // 子チェックリストHTML（順番強制：最初の未完了項目までしか操作不可）
+        // 子チェックリストHTML（順番自由：ロック中以外はどの項目からでもチェック可能）
         let subtasksHtml = '';
         if (subtasks.length > 0) {
           const doneSubCount = subtasks.filter(s => s.done).length;
-          const firstUndoneIdx = subtasks.findIndex(s => !s.done);
-          const lastDoneIdx = subtasks.map(s => Boolean(s.done)).lastIndexOf(true);
 
           const rowsHtml = subtasks.map((sub, sIdx) => {
-            // ロック中はすべて無効。解放中は「次にチェックすべき最初の未完了項目」か「直前に完了した最後の項目（誤チェック戻し用）」のみ操作可能
-            const canToggle = !isLocked && (sIdx === firstUndoneIdx || sIdx === lastDoneIdx);
+            const canToggle = !isLocked;
             return `
               <label class="subtask-row ${sub.done ? 'done' : ''} ${!canToggle ? 'is-disabled' : ''}">
                 <input type="checkbox" class="subtask-checkbox" data-sub-idx="${sIdx}" ${sub.done ? 'checked' : ''} ${!canToggle ? 'disabled' : ''}>
-                <span class="subtask-text">${sIdx + 1}. ${escapeHtml(sub.text)}</span>
+                <span class="subtask-text">${escapeHtml(sub.text)}</span>
               </label>
             `;
           }).join('');
@@ -1508,7 +1524,7 @@
           subtasksHtml = `
             <div class="subtask-list-box">
               <div class="subtask-header">
-                <span>📋 チェックリスト${isLocked ? '（ロック中）' : '（上から順番に完了）'}</span>
+                <span>📋 チェックリスト${isLocked ? '（ロック中）' : ''}</span>
                 <span>${doneSubCount} / ${subtasks.length} 完了</span>
               </div>
               <div class="subtask-items">${rowsHtml}</div>
@@ -1559,6 +1575,7 @@
               ${typeBadgeHtml}
               ${detailBadgeHtml}
               ${lockBadgeHtml}
+              ${orderWaitBadgeHtml}
               ${subtaskBadgeHtml}
               ${deadlineBadgeHtml}
             </div>
@@ -1589,10 +1606,25 @@
           });
         }
 
-        // 親タスク完了チェック
+        // 親タスク完了チェック（順番強制バリデーション付き）
         card.querySelector('.task-checkbox').addEventListener('change', (e) => {
-          if (isMainCheckboxDisabled) {
+          if (isLocked) {
             e.target.checked = task.completed;
+            return;
+          }
+          if (e.target.checked && (!firstUndoneTask || firstUndoneTask.id !== task.id)) {
+            e.target.checked = false;
+            showNotice('上のタスクから順番に完了させてください。');
+            return;
+          }
+          if (!e.target.checked && (!lastDoneTask || lastDoneTask.id !== task.id)) {
+            e.target.checked = true;
+            showNotice('下のタスクを先に未完了に戻してください。');
+            return;
+          }
+          if (e.target.checked && subtasks.length > 0 && !allSubDone) {
+            e.target.checked = false;
+            showNotice('子チェックリストをすべて完了させてください。');
             return;
           }
           tasksRef.child(task.id).update({
@@ -1601,7 +1633,7 @@
           });
         });
 
-        // 子チェックリスト個別チェック（順番強制バリデーション付き）
+        // 子チェックリスト個別チェック（順番自由：どの項目からでもチェック可能）
         card.querySelectorAll('.subtask-checkbox').forEach(chk => {
           chk.addEventListener('change', (e) => {
             if (isLocked) {
@@ -1609,20 +1641,6 @@
               return;
             }
             const sIdx = Number(e.target.dataset.subIdx);
-            const firstUndoneIdx = subtasks.findIndex(s => !s.done);
-            const lastDoneIdx = subtasks.map(s => Boolean(s.done)).lastIndexOf(true);
-
-            // 順番飛ばしや途中解除を防止
-            if (e.target.checked && sIdx !== firstUndoneIdx) {
-              e.target.checked = false;
-              showNotice('上のチェックリストから順番に完了させてください。');
-              return;
-            }
-            if (!e.target.checked && sIdx !== lastDoneIdx) {
-              e.target.checked = true;
-              showNotice('下の項目を先に未完了に戻してください。');
-              return;
-            }
 
             const nextSubtasks = subtasks.map((item, i) =>
               i === sIdx ? { text: item.text, done: e.target.checked } : { text: item.text, done: Boolean(item.done) }
@@ -1632,11 +1650,16 @@
               subtasks: nextSubtasks,
               updatedAt: firebase.database.ServerValue.TIMESTAMP
             };
-            if (allNowDone && !task.completed) {
+
+            // 子項目がすべて完了したとき、この親タスクが順番通り（最初の未完了）であれば親も自動完了
+            if (allNowDone && !task.completed && firstUndoneTask && firstUndoneTask.id === task.id) {
               updates.completed = true;
               showNotice('すべての手順が完了したため、タスクを完了にしました！');
             } else if (!allNowDone && task.completed) {
-              updates.completed = false;
+              // 親タスクが完了していた場合で、最後の完了タスクなら親も未完了に戻す
+              if (lastDoneTask && lastDoneTask.id === task.id) {
+                updates.completed = false;
+              }
             }
             tasksRef.child(task.id).update(updates);
           });
@@ -2046,7 +2069,7 @@
           </div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: 0.76rem; color: var(--muted); font-weight: 700;">
-              ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(lockBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
+              ${index + 1}. ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(lockBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
             </div>
             <div style="font-size: 0.92rem; font-weight: 700; word-break: break-word;">${escapeHtml(task.title)}</div>
           </div>
