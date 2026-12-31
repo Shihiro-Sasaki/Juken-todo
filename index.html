@@ -1,0 +1,1880 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>受験出願サポート ToDo管理</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-light: #eff6ff;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --danger: #ef4444;
+      --danger-light: #fee2e2;
+      --danger-text: #b91c1c;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --common-bg: #fef3c7;
+      --common-text: #b45309;
+      --student-memo-bg: #f0fdf4;
+      --student-memo-border: #bbf7d0;
+      --student-memo-text: #166534;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 80px;
+    }
+
+    /* ヘッダー */
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+    }
+    .header-title { font-size: 1.1rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .mode-badge {
+      font-size: 0.78rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-weight: 700;
+      border: 1px solid #bfdbfe;
+    }
+    .header-actions { display: flex; gap: 8px; }
+
+    /* ボタン共通 */
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+    .btn-xs { padding: 4px 8px; font-size: 0.75rem; border-radius: 6px; }
+
+    /* コンテナ */
+    .container { max-width: 840px; margin: 16px auto; padding: 0 14px; }
+
+    /* PINログイン画面 */
+    #auth-screen {
+      max-width: 420px;
+      margin: 48px auto;
+      background: var(--card);
+      padding: 28px 24px;
+      border-radius: 16px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+      text-align: center;
+    }
+    #auth-screen h2 { font-size: 1.3rem; margin-bottom: 6px; font-weight: 800; }
+    #auth-screen p { font-size: 0.85rem; color: var(--muted); margin-bottom: 20px; }
+
+    .mode-select-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .mode-select-btn {
+      background: #fff;
+      border: 2px solid var(--border-light);
+      border-radius: 12px;
+      padding: 14px 8px;
+      flex-direction: column;
+      color: var(--text);
+    }
+    .mode-select-btn.selected {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+    .mode-select-btn.admin-btn { grid-column: span 2; }
+    .mode-select-name { font-size: 1rem; font-weight: 800; }
+
+    .pin-input {
+      width: 100%;
+      font-size: 1.8rem;
+      letter-spacing: 0.5em;
+      text-align: center;
+      padding: 12px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .pin-input:focus { border-color: var(--primary); }
+    .error-msg { color: var(--danger); font-size: 0.85rem; margin-bottom: 12px; min-height: 20px; font-weight: 600; }
+
+    /* 2階層ナビゲーションバー（受験生切り替え + 大学タブ） */
+    .nav-panel {
+      background: var(--card);
+      border: 1px solid var(--border-light);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .nav-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: block;
+    }
+    .student-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-light);
+      overflow-x: auto;
+    }
+    .student-tab {
+      flex: 1;
+      min-width: 90px;
+      background: #f8fafc;
+      border: 1.5px solid var(--border-light);
+      color: var(--muted);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-weight: 700;
+    }
+    .student-tab.active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    /* 大学別タブ */
+    .univ-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .univ-tab {
+      background: #f8fafc;
+      border: 1.5px solid var(--border-light);
+      color: var(--text);
+      white-space: nowrap;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+    }
+    .univ-tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    }
+    .tab-count {
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.08);
+      margin-left: 4px;
+    }
+    .univ-tab.active .tab-count { background: rgba(255,255,255,0.25); color: #fff; }
+
+    /* 大学専用メモエリア（大学タブ選択時のみ表示） */
+    .univ-memo-section {
+      margin-bottom: 14px;
+    }
+    .univ-memo-card {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+    }
+    .univ-memo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .univ-memo-title {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #92400e;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .univ-memo-content {
+      font-size: 0.9rem;
+      color: #451a03;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.55;
+    }
+    .univ-memo-editor {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .univ-memo-editor textarea {
+      min-height: 80px;
+      font-size: 0.9rem;
+      margin-bottom: 8px;
+    }
+
+    /* 表示コントロールバー（進捗・並び順切替・未完了のみスイッチ） */
+    .view-controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 4px;
+    }
+    .progress-info {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .progress-title { font-size: 1rem; font-weight: 800; color: var(--text); }
+    .progress-stats { font-size: 0.85rem; font-weight: 700; color: var(--primary); }
+
+    .filter-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .sort-select {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--text);
+      width: auto;
+    }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-pill input {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    /* タスクカード */
+    .task-list { display: flex; flex-direction: column; gap: 12px; }
+    .task-card {
+      background: var(--card);
+      border: 1px solid var(--border-light);
+      border-left: 5px solid var(--primary);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+      transition: all 0.2s;
+    }
+    .task-card.is-common {
+      border-left-color: var(--warning);
+    }
+    .task-card.urgent-card {
+      border-color: #fca5a5;
+      border-left-color: var(--danger);
+      background: #fffafa;
+    }
+    .task-card.completed {
+      opacity: 0.72;
+      background: #f8fafc;
+      border-color: var(--border-light);
+      border-left-color: #cbd5e1;
+      box-shadow: none;
+    }
+    .task-card.completed .task-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .task-checkbox {
+      width: 24px;
+      height: 24px;
+      margin-top: 2px;
+      cursor: pointer;
+      accent-color: var(--success);
+      flex-shrink: 0;
+    }
+    .task-body { flex: 1; min-width: 0; }
+    .task-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .badge-common { background: var(--common-bg); color: var(--common-text); }
+    .badge-univ { background: #e0e7ff; color: #3730a3; }
+    .badge-detail { background: #f1f5f9; color: #475569; }
+    .badge-deadline-normal { background: #f1f5f9; color: #334155; }
+    .badge-deadline-soon { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
+    .badge-deadline-urgent { background: var(--danger); color: #fff; }
+    .badge-deadline-type { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+    .task-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+
+    /* 空欄時非表示になる管理者メモ・URLエリア */
+    .task-memo {
+      font-size: 0.88rem;
+      color: #334155;
+      background: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-light);
+      margin-top: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* 受験生・報告メモエリア */
+    .student-memo-box {
+      font-size: 0.88rem;
+      color: var(--student-memo-text);
+      background: var(--student-memo-bg);
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--student-memo-border);
+      margin-top: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .student-memo-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      margin-bottom: 3px;
+      color: #15803d;
+    }
+    .task-footer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .task-url {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--primary-light);
+      color: var(--primary);
+      border-radius: 8px;
+      font-size: 0.82rem;
+      text-decoration: none;
+      font-weight: 700;
+      word-break: break-all;
+    }
+    .task-url:hover { background: #dbeafe; }
+
+    .memo-edit-panel {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .memo-edit-panel textarea {
+      min-height: 64px;
+      font-size: 0.88rem;
+      margin-bottom: 8px;
+    }
+
+    /* ==========================================
+       設定モード（管理モード専用）
+       ========================================== */
+    .settings-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      background: var(--card);
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border-light);
+      overflow-x: auto;
+    }
+    .settings-subtab {
+      flex: 1;
+      white-space: nowrap;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+    .settings-subtab.active {
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .settings-section {
+      background: var(--card);
+      border: 1px solid var(--border-light);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .settings-section h3 {
+      font-size: 1.08rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+    .section-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .form-grid { display: grid; gap: 14px; }
+    .form-row { display: flex; flex-direction: column; gap: 6px; }
+    .form-row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .form-row label { font-size: 0.85rem; font-weight: 700; color: var(--text); }
+    .form-hint { font-size: 0.76rem; color: var(--muted); font-weight: 400; }
+
+    input[type="text"], input[type="date"], input[type="url"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border-light);
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    textarea { resize: vertical; min-height: 75px; }
+
+    /* 大学並び替え・削除リスト */
+    .univ-manage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .univ-manage-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border-light);
+      padding: 10px 12px;
+      border-radius: 10px;
+    }
+    .univ-manage-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+    .order-controls-row {
+      display: flex;
+      gap: 4px;
+    }
+
+    .checkbox-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+    }
+    .checkbox-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff;
+      border: 1.5px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .checkbox-pill input { width: 16px; height: 16px; accent-color: var(--primary); }
+
+    /* 管理画面のタスク並び替え・一覧リスト */
+    .manage-task-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+    .order-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .order-btn {
+      padding: 4px 8px;
+      background: #fff;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.75rem;
+      border-radius: 6px;
+    }
+
+    .mode-setting-item {
+      display: grid;
+      grid-template-columns: 56px 1fr 90px;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .mode-key-label { font-weight: 700; font-size: 0.85rem; color: var(--muted); }
+
+    .hidden { display: none !important; }
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 48px 16px;
+      font-size: 0.92rem;
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PIN認証画面 -->
+  <div id="auth-screen">
+    <h2>受験出願 ToDo管理</h2>
+    <p>モードを選択し、4桁のPINを入力してください</p>
+    <div id="mode-select-grid" class="mode-select-grid"></div>
+    <input type="password" id="pin-input" class="pin-input" maxlength="4" inputmode="numeric" placeholder="0000">
+    <div id="auth-error" class="error-msg"></div>
+    <button id="login-btn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">ログイン</button>
+  </div>
+
+  <!-- メインアプリ画面 -->
+  <div id="app-screen" class="hidden">
+    <header>
+      <div class="header-title">
+        <span>出願ToDo</span>
+        <span id="current-mode-badge" class="mode-badge">読み込み中</span>
+      </div>
+      <div class="header-actions">
+        <button id="toggle-settings-btn" class="btn-outline btn-sm hidden">⚙️ 設定モード</button>
+        <button id="logout-btn" class="btn-outline btn-sm">モード切替</button>
+      </div>
+    </header>
+
+    <!-- 通常タスク一覧ビュー -->
+    <main id="task-view" class="container">
+      <!-- ナビゲーションパネル（受験生選択 + 大学別タブ） -->
+      <div class="nav-panel">
+        <!-- 管理・Aモード用：受験生切り替え -->
+        <div id="student-nav-area" class="hidden">
+          <span class="nav-label">👤 表示切り替え</span>
+          <div id="student-tabs" class="student-tabs"></div>
+        </div>
+
+        <!-- 全モード共通：大学別タブ -->
+        <div>
+          <span class="nav-label">🏫 志望大学タブ（共通タスクも各大学に自動表示）</span>
+          <div id="univ-tabs" class="univ-tabs"></div>
+        </div>
+      </div>
+
+      <!-- 大学ごとの専用メモ（大学タブ選択時のみ表示・「すべて」タブ時は非表示） -->
+      <div id="univ-memo-section" class="univ-memo-section hidden"></div>
+
+      <!-- 進捗・並び順・未完了フィルターバー -->
+      <div class="view-controls-bar">
+        <div class="progress-info">
+          <div id="current-view-title" class="progress-title">すべてのタスク</div>
+          <div id="current-view-stats" class="progress-stats"></div>
+        </div>
+        <div class="filter-controls">
+          <select id="sort-mode-select" class="sort-select" aria-label="並び順の切り替え">
+            <option value="CUSTOM">並び順：設定順</option>
+            <option value="DEADLINE">並び順：期限が近い順</option>
+          </select>
+          <label class="toggle-pill">
+            <input type="checkbox" id="hide-completed-chk">
+            <span>未完了のみ</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- タスク一覧 -->
+      <div id="task-list" class="task-list"></div>
+    </main>
+
+    <!-- 設定モードビュー（管理モード専用） -->
+    <main id="settings-view" class="container hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <button id="back-to-tasks-btn" class="btn-outline btn-sm">← タスク一覧に戻る</button>
+        <span style="font-size: 0.82rem; font-weight: 700; color: var(--primary);">管理者専用 設定メニュー</span>
+      </div>
+
+      <!-- 設定モード内のサブタブ -->
+      <div class="settings-nav">
+        <button type="button" class="settings-subtab active" data-subtab="tasks">📝 タスク登録・並び替え</button>
+        <button type="button" class="settings-subtab" data-subtab="univs">🏫 大学の登録・並び替え</button>
+        <button type="button" class="settings-subtab" data-subtab="modes">🔑 モード名・PIN</button>
+      </div>
+
+      <!-- サブ画面1：タスク登録・編集・並び替え -->
+      <div id="subview-tasks">
+        <section class="settings-section">
+          <h3 id="task-form-title">新規タスクの登録</h3>
+          <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）を選んで登録します。</p>
+          <input type="hidden" id="edit-task-id">
+
+          <div class="form-grid">
+            <div class="form-row">
+              <label>1. 誰のタスクですか？（対象者）</label>
+              <select id="task-target"></select>
+            </div>
+
+            <div class="form-row">
+              <label>2. タスクの種別</label>
+              <select id="task-type">
+                <option value="UNIVERSITY">🏫 特定の大学・学部のタスク</option>
+                <option value="COMMON">🔗 共通事項タスク（UCARO登録・共通テストなど複数大学で連動）</option>
+              </select>
+            </div>
+
+            <!-- 種別が「特定の大学」の場合 -->
+            <div id="univ-single-row" class="form-row">
+              <label>3. 対象の大学</label>
+              <select id="task-univ-select"></select>
+              <span class="form-hint">※大学が選択肢にない場合は上の「🏫 大学の登録・並び替え」タブから先に追加してください。</span>
+            </div>
+
+            <!-- 種別が「共通事項」の場合 -->
+            <div id="univ-multi-row" class="form-row hidden">
+              <label>3. この共通タスクを表示・連動させる大学（複数選択）</label>
+              <div id="task-common-univs" class="checkbox-group"></div>
+              <span class="form-hint">※チェックを入れたすべての大学タブに表示され、どれか1つで完了チェックを入れると全大学で完了になります。</span>
+            </div>
+
+            <div class="form-row">
+              <label>4. 学部・入試方式などの補足（任意）</label>
+              <input type="text" id="task-detail" placeholder="例：経済学部 一般選抜、全学部統一入試など">
+            </div>
+
+            <div class="form-row">
+              <label>5. タスク内容（必須）</label>
+              <input type="text" id="task-title" placeholder="例：UCAROアカウント作成、調査書の発行依頼、Web出願入力など">
+            </div>
+
+            <div class="form-row-2col">
+              <div class="form-row">
+                <label>6. 期限日（任意）</label>
+                <input type="date" id="task-deadline">
+              </div>
+              <div class="form-row">
+                <label>期限の区分（任意）</label>
+                <select id="task-deadline-type">
+                  <option value="">指定なし</option>
+                  <option value="必着">必着</option>
+                  <option value="消印有効">消印有効</option>
+                  <option value="Web締切">Web締切</option>
+                  <option value="振込期限">振込期限</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>7. 関連URL（任意・空欄なら閲覧時に非表示）</label>
+              <input type="url" id="task-url" placeholder="https://...">
+            </div>
+
+            <div class="form-row">
+              <label>8. 管理者からのメモ・注意事項（任意・空欄なら閲覧時に非表示）</label>
+              <textarea id="task-memo" placeholder="例：簡易書留で郵送すること、証明写真データが必要"></textarea>
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-top: 6px;">
+              <button id="save-task-btn" class="btn-primary" style="flex: 1; padding: 12px;">タスクを保存する</button>
+              <button id="cancel-edit-btn" class="btn-outline hidden">キャンセル</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 登録済みタスクの並び替え・編集・削除 -->
+        <section class="settings-section">
+          <h3>登録済みタスクの並び替え・編集・削除</h3>
+          <p class="section-desc">▲▼ボタンで表示順を自由に入れ替えられます。対象者ごとに絞り込んで整理できます。</p>
+
+          <div class="form-row" style="margin-bottom: 14px;">
+            <label>表示する対象者で絞り込み</label>
+            <select id="manage-filter-student"></select>
+          </div>
+
+          <div id="manage-task-list"></div>
+        </section>
+      </div>
+
+      <!-- サブ画面2：志望大学管理（並び替え対応） -->
+      <div id="subview-univs" class="hidden">
+        <section class="settings-section">
+          <h3>志望大学リスト管理・並び替え</h3>
+          <p class="section-desc">ここで登録した順番通りに、タスク一覧の「大学別タブ」が表示されます。▲▼ボタンで並び替えができます。</p>
+
+          <div class="form-grid">
+            <div class="form-row">
+              <label>対象者</label>
+              <select id="univ-manage-student"></select>
+            </div>
+            <div class="form-row">
+              <label>追加する大学名</label>
+              <div style="display: flex; gap: 8px;">
+                <input type="text" id="new-univ-name" placeholder="例：早稲田大学、明治大学 など">
+                <button type="button" id="add-univ-btn" class="btn-primary" style="white-space: nowrap;">追加</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top: 18px;">
+            <label style="font-size: 0.85rem; font-weight: 700;">登録済みの大学一覧（タブ表示順）</label>
+            <div id="univ-manage-list" class="univ-manage-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- サブ画面3：モード名・4桁PIN設定 -->
+      <div id="subview-modes" class="hidden">
+        <section class="settings-section">
+          <h3>モード名・4桁PINの設定</h3>
+          <p class="section-desc">各利用者の表示名と、ログイン用4桁PINを変更できます。</p>
+          <div id="mode-settings-list"></div>
+          <button id="save-modes-btn" class="btn-primary" style="width: 100%; padding: 12px; margin-top: 10px;">モード設定を保存</button>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Firebase App & Realtime Database Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+  <script>
+    // ==========================================
+    // 1. Firebase 初期化設定
+    // ==========================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyAdR26n6Hatu0Hunlp4u04xYPSyc9KhRjc",
+      authDomain: "juken-todo-d5fbb.firebaseapp.com",
+      databaseURL: "https://juken-todo-d5fbb-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "juken-todo-d5fbb",
+      storageBucket: "juken-todo-d5fbb.firebasestorage.app",
+      messagingSenderId: "1084851624446",
+      appId: "1:1084851624446:web:d03859a05ec63bf128c8af"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // ==========================================
+    // 2. アプリ状態・初期データ定義
+    // ==========================================
+    const MODE_KEYS = ['ADMIN', 'A', 'B', 'C', 'D'];
+    const STUDENT_KEYS = ['B', 'C', 'D'];
+    const MODE_SHORT_LABELS = {
+      ADMIN: '管理',
+      A: 'A',
+      B: 'B',
+      C: 'C',
+      D: 'D'
+    };
+
+    const DEFAULT_MODES = {
+      ADMIN: { name: '管理モード', pin: '0000' },
+      A:     { name: 'Aモード',   pin: '0000' },
+      B:     { name: 'Bモード',   pin: '0000' },
+      C:     { name: 'Cモード',   pin: '0000' },
+      D:     { name: 'Dモード',   pin: '0000' }
+    };
+
+    let modesData = JSON.parse(JSON.stringify(DEFAULT_MODES));
+    let univsData = { B: [], C: [], D: [] };
+    let univMemosData = { B: {}, C: {}, D: {} }; // { B: { '大学名': 'メモ内容' }, ... }
+    let tasksData = {};
+
+    let selectedLoginMode = 'ADMIN';
+    let currentMode = null;          // 'ADMIN' | 'A' | 'B' | 'C' | 'D'
+    let selectedStudent = 'B';       // 管理・Aモード時に閲覧中の対象者
+    let selectedUnivTab = 'ALL';     // 選択中の大学タブ
+    let sortMode = 'CUSTOM';         // 'CUSTOM' (設定順) | 'DEADLINE' (期限が近い順)
+    let hideCompleted = false;       // 未完了のみ表示フラグ
+    let editingMemoTaskId = null;    // 現在タスクメモ編集中のタスクID
+    let isEditingUnivMemo = false;   // 現在大学メモ編集中かどうか
+
+    // ==========================================
+    // 3. Firebase Realtime Database リアルタイム監視
+    // ==========================================
+    const modesRef = db.ref('juken_support/modes');
+    const univsRef = db.ref('juken_support/universities');
+    const univMemosRef = db.ref('juken_support/university_memos');
+    const tasksRef = db.ref('juken_support/tasks');
+
+    modesRef.on('value', (snapshot) => {
+      const val = snapshot.val();
+      if (!val) {
+        modesRef.set(DEFAULT_MODES);
+      } else {
+        modesData = { ...DEFAULT_MODES, ...val };
+      }
+      renderModeSelectGrid();
+      if (currentMode) {
+        updateHeaderAndNav();
+        renderTasks();
+        if (currentMode === 'ADMIN') {
+          populateStudentDropdowns();
+          renderModeSettings();
+        }
+      }
+    }, (error) => {
+      console.error('Modes sync error:', error);
+      document.getElementById('auth-error').textContent = 'DB接続エラー: Firebaseのルール設定を確認してください。';
+    });
+
+    univsRef.on('value', (snapshot) => {
+      const val = snapshot.val() || {};
+      univsData = {
+        B: Array.isArray(val.B) ? val.B : [],
+        C: Array.isArray(val.C) ? val.C : [],
+        D: Array.isArray(val.D) ? val.D : []
+      };
+      if (currentMode) {
+        renderUnivTabs();
+        renderUnivMemoSection();
+        renderTasks();
+        if (currentMode === 'ADMIN') {
+          renderUnivManageList();
+          updateTaskUnivInputs();
+        }
+      }
+    });
+
+    univMemosRef.on('value', (snapshot) => {
+      const val = snapshot.val() || {};
+      univMemosData = {
+        B: val.B || {},
+        C: val.C || {},
+        D: val.D || {}
+      };
+      if (currentMode) {
+        renderUnivMemoSection();
+      }
+    });
+
+    tasksRef.on('value', (snapshot) => {
+      tasksData = snapshot.val() || {};
+      if (currentMode) {
+        renderUnivTabs();
+        renderTasks();
+        if (currentMode === 'ADMIN') {
+          renderManageTaskList();
+        }
+      }
+    });
+
+    // ==========================================
+    // 4. ログイン・モード切替処理
+    // ==========================================
+    function renderModeSelectGrid() {
+      const grid = document.getElementById('mode-select-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      MODE_KEYS.forEach((key) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mode-select-btn' +
+          (key === 'ADMIN' ? ' admin-btn' : '') +
+          (selectedLoginMode === key ? ' selected' : '');
+
+        btn.innerHTML = `
+          <span class="mode-select-name">${escapeHtml(modesData[key]?.name || key)}</span>
+        `;
+
+        btn.onclick = () => {
+          selectedLoginMode = key;
+          document.getElementById('auth-error').textContent = '';
+          renderModeSelectGrid();
+          document.getElementById('pin-input').focus();
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    function attemptLogin() {
+      const inputPin = document.getElementById('pin-input').value.trim();
+      const errorEl = document.getElementById('auth-error');
+
+      if (!/^\d{4}$/.test(inputPin)) {
+        errorEl.textContent = '4桁の半角数字を入力してください。';
+        return;
+      }
+
+      const correctPin = modesData[selectedLoginMode]?.pin || '0000';
+      if (inputPin !== correctPin) {
+        errorEl.textContent = 'PINが正しくありません。';
+        document.getElementById('pin-input').value = '';
+        return;
+      }
+
+      errorEl.textContent = '';
+      document.getElementById('pin-input').value = '';
+      currentMode = selectedLoginMode;
+      editingMemoTaskId = null;
+      isEditingUnivMemo = false;
+
+      if (STUDENT_KEYS.includes(currentMode)) {
+        selectedStudent = currentMode;
+      } else {
+        selectedStudent = 'B';
+      }
+      selectedUnivTab = 'ALL';
+
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('settings-view').classList.add('hidden');
+      document.getElementById('task-view').classList.remove('hidden');
+
+      updateHeaderAndNav();
+      renderUnivMemoSection();
+      renderTasks();
+    }
+
+    function updateHeaderAndNav() {
+      document.getElementById('current-mode-badge').textContent = modesData[currentMode]?.name || currentMode;
+
+      const settingsBtn = document.getElementById('toggle-settings-btn');
+      const studentNav = document.getElementById('student-nav-area');
+
+      if (currentMode === 'ADMIN') {
+        settingsBtn.classList.remove('hidden');
+      } else {
+        settingsBtn.classList.add('hidden');
+      }
+
+      if (currentMode === 'ADMIN' || currentMode === 'A') {
+        studentNav.classList.remove('hidden');
+        renderStudentTabs();
+      } else {
+        studentNav.classList.add('hidden');
+      }
+
+      renderUnivTabs();
+    }
+
+    // ==========================================
+    // 5. 対象者タブ & 大学別タブの描画
+    // ==========================================
+    function renderStudentTabs() {
+      const container = document.getElementById('student-tabs');
+      container.innerHTML = STUDENT_KEYS.map(key => `
+        <button type="button" class="student-tab ${selectedStudent === key ? 'active' : ''}" data-student="${key}">
+          ${escapeHtml(modesData[key]?.name || key)}
+        </button>
+      `).join('');
+
+      container.querySelectorAll('.student-tab').forEach(btn => {
+        btn.onclick = () => {
+          selectedStudent = btn.dataset.student;
+          selectedUnivTab = 'ALL';
+          editingMemoTaskId = null;
+          isEditingUnivMemo = false;
+          renderStudentTabs();
+          renderUnivTabs();
+          renderUnivMemoSection();
+          renderTasks();
+        };
+      });
+    }
+
+    function getStudentTasks(studentKey) {
+      return Object.entries(tasksData)
+        .map(([id, item]) => ({ id, ...item }))
+        .filter(t => t.target === studentKey)
+        .sort((a, b) => {
+          const orderA = typeof a.order === 'number' ? a.order : (a.createdAt || 0);
+          const orderB = typeof b.order === 'number' ? b.order : (b.createdAt || 0);
+          return orderA - orderB;
+        });
+    }
+
+    function matchesUnivTab(task, univTab) {
+      if (univTab === 'ALL') return true;
+      if (task.type === 'COMMON') {
+        const list = Array.isArray(task.commonUnivs) ? task.commonUnivs : [];
+        return list.includes(univTab);
+      }
+      return task.university === univTab;
+    }
+
+    function renderUnivTabs() {
+      const container = document.getElementById('univ-tabs');
+      if (!container) return;
+
+      const registeredUnivs = univsData[selectedStudent] || [];
+      const studentTasks = getStudentTasks(selectedStudent);
+
+      const univSet = new Set(registeredUnivs);
+      studentTasks.forEach(t => {
+        if (t.type !== 'COMMON' && t.university) univSet.add(t.university);
+        if (t.type === 'COMMON' && Array.isArray(t.commonUnivs)) {
+          t.commonUnivs.forEach(u => univSet.add(u));
+        }
+      });
+
+      const allUnivs = Array.from(univSet);
+      if (selectedUnivTab !== 'ALL' && !allUnivs.includes(selectedUnivTab)) {
+        selectedUnivTab = 'ALL';
+      }
+
+      const tabs = [{ key: 'ALL', label: 'すべて' }, ...allUnivs.map(u => ({ key: u, label: u }))];
+
+      container.innerHTML = tabs.map(tab => {
+        const count = studentTasks.filter(t => matchesUnivTab(t, tab.key) && !t.completed).length;
+        return `
+          <button type="button" class="univ-tab ${selectedUnivTab === tab.key ? 'active' : ''}" data-univ="${escapeHtml(tab.key)}">
+            ${escapeHtml(tab.label)}<span class="tab-count">${count}</span>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.univ-tab').forEach(btn => {
+        btn.onclick = () => {
+          selectedUnivTab = btn.dataset.univ;
+          editingMemoTaskId = null;
+          isEditingUnivMemo = false;
+          renderUnivTabs();
+          renderUnivMemoSection();
+          renderTasks();
+        };
+      });
+    }
+
+    // ==========================================
+    // 6. 大学ごとの専用メモ描画・保存（3仕様対応）
+    // ==========================================
+    function renderUnivMemoSection() {
+      const section = document.getElementById('univ-memo-section');
+      if (!section) return;
+
+      // 仕様1: 「すべて」タブのときは非表示
+      if (!currentMode || selectedUnivTab === 'ALL') {
+        section.classList.add('hidden');
+        section.innerHTML = '';
+        return;
+      }
+
+      section.classList.remove('hidden');
+      const studentMemos = univMemosData[selectedStudent] || {};
+      const currentMemo = (studentMemos[selectedUnivTab] || '').trim();
+
+      // 編集中フォームの表示
+      if (isEditingUnivMemo) {
+        section.innerHTML = `
+          <div class="univ-memo-editor">
+            <label style="display:block;font-size:0.8rem;font-weight:800;color:var(--text);margin-bottom:6px;">
+              📝 ${escapeHtml(selectedUnivTab)} の専用メモ（全員でリアルタイム共有）
+            </label>
+            <textarea id="univ-memo-textarea" placeholder="例：マイページID、受験番号、試験会場・集合時間、合格発表日、連絡事項など">${escapeHtml(currentMemo)}</textarea>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" id="cancel-univ-memo-btn" class="btn-outline btn-xs">キャンセル</button>
+              <button type="button" id="save-univ-memo-btn" class="btn-primary btn-xs">メモを保存</button>
+            </div>
+          </div>
+        `;
+
+        const textarea = document.getElementById('univ-memo-textarea');
+        if (textarea) textarea.focus();
+
+        document.getElementById('cancel-univ-memo-btn').onclick = () => {
+          isEditingUnivMemo = false;
+          renderUnivMemoSection();
+        };
+
+        document.getElementById('save-univ-memo-btn').onclick = () => {
+          const nextText = document.getElementById('univ-memo-textarea').value.trim();
+          isEditingUnivMemo = false;
+          // Firebaseのキーとして安全に保存
+          univMemosRef.child(selectedStudent).child(selectedUnivTab).set(nextText || null).then(() => {
+            showNotice(nextText ? '大学メモを保存しました。' : '大学メモを削除しました。');
+          });
+        };
+        return;
+      }
+
+      // 仕様2: 空欄のときはコンパクトに「追加」ボタンのみ表示
+      if (!currentMemo) {
+        section.innerHTML = `
+          <button type="button" id="open-univ-memo-btn" class="btn-outline btn-sm" style="width:100%;justify-content:center;border-style:dashed;color:var(--muted);">
+            📝 ${escapeHtml(selectedUnivTab)} のメモを追加
+          </button>
+        `;
+        document.getElementById('open-univ-memo-btn').onclick = () => {
+          isEditingUnivMemo = true;
+          renderUnivMemoSection();
+        };
+        return;
+      }
+
+      // 記載があるときは枠内に内容＋「編集」ボタンを表示
+      section.innerHTML = `
+        <div class="univ-memo-card">
+          <div class="univ-memo-header">
+            <span class="univ-memo-title">📌 ${escapeHtml(selectedUnivTab)} メモ</span>
+            <button type="button" id="edit-univ-memo-btn" class="btn-outline btn-xs">✏️ 編集</button>
+          </div>
+          <div class="univ-memo-content">${escapeHtml(currentMemo)}</div>
+        </div>
+      `;
+      document.getElementById('edit-univ-memo-btn').onclick = () => {
+        isEditingUnivMemo = true;
+        renderUnivMemoSection();
+      };
+    }
+
+    // ==========================================
+    // 7. 締切アラート計算ロジック
+    // ==========================================
+    function getDeadlineInfo(deadlineStr, isCompleted) {
+      if (!deadlineStr || deadlineStr.trim() === '') return null;
+
+      const parts = deadlineStr.split('-').map(Number);
+      if (parts.length !== 3) return { label: `📅 期限: ${deadlineStr}`, level: 'normal', isUrgent: false };
+
+      const targetDate = new Date(parts[0], parts[1] - 1, parts[2]);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
+
+      const dateText = `${parts[1]}/${parts[2]}`;
+
+      if (isCompleted) {
+        return { label: `📅 期限: ${dateText}`, level: 'normal', isUrgent: false };
+      }
+
+      if (diffDays < 0) {
+        return { label: `🚨 期限超過 (${dateText} / ${Math.abs(diffDays)}日過ぎ)`, level: 'urgent', isUrgent: true };
+      } else if (diffDays === 0) {
+        return { label: `🚨 本日締切 (${dateText})`, level: 'urgent', isUrgent: true };
+      } else if (diffDays === 1) {
+        return { label: `⚠️ 明日締切 (${dateText})`, level: 'urgent', isUrgent: true };
+      } else if (diffDays <= 3) {
+        return { label: `⚠️ あと${diffDays}日 (${dateText})`, level: 'soon', isUrgent: false };
+      } else {
+        return { label: `📅 期限: ${dateText} (あと${diffDays}日)`, level: 'normal', isUrgent: false };
+      }
+    }
+
+    // ==========================================
+    // 8. タスクカード描画（ソート・未完了フィルター・タスクメモ対応）
+    // ==========================================
+    document.getElementById('sort-mode-select').addEventListener('change', (e) => {
+      sortMode = e.target.value;
+      renderTasks();
+    });
+
+    document.getElementById('hide-completed-chk').addEventListener('change', (e) => {
+      hideCompleted = e.target.checked;
+      renderTasks();
+    });
+
+    function renderTasks() {
+      const listEl = document.getElementById('task-list');
+      const titleEl = document.getElementById('current-view-title');
+      const statsEl = document.getElementById('current-view-stats');
+      if (!listEl || !currentMode) return;
+
+      const studentName = modesData[selectedStudent]?.name || selectedStudent;
+      const tabLabel = selectedUnivTab === 'ALL' ? 'すべてのタスク' : `${selectedUnivTab} のタスク`;
+      titleEl.textContent = (currentMode === 'ADMIN' || currentMode === 'A')
+        ? `${studentName}：${tabLabel}`
+        : tabLabel;
+
+      const allInTab = getStudentTasks(selectedStudent).filter(t => matchesUnivTab(t, selectedUnivTab));
+      const completedCount = allInTab.filter(t => t.completed).length;
+      statsEl.textContent = allInTab.length > 0 ? `完了 ${completedCount} / ${allInTab.length} 件` : '';
+
+      let visibleTasks = hideCompleted ? allInTab.filter(t => !t.completed) : [...allInTab];
+
+      if (visibleTasks.length === 0) {
+        listEl.innerHTML = hideCompleted && allInTab.length > 0
+          ? '<div class="empty-state">🎉 このタブのタスクはすべて完了しています！</div>'
+          : '<div class="empty-state">このタブに表示するタスクはまだありません。</div>';
+        return;
+      }
+
+      const sortFn = (a, b) => {
+        if (sortMode === 'DEADLINE') {
+          const dA = a.deadline || '9999-12-31';
+          const dB = b.deadline || '9999-12-31';
+          if (dA !== dB) return dA.localeCompare(dB);
+        }
+        const orderA = typeof a.order === 'number' ? a.order : (a.createdAt || 0);
+        const orderB = typeof b.order === 'number' ? b.order : (b.createdAt || 0);
+        return orderA - orderB;
+      };
+
+      const incompleteTasks = visibleTasks.filter(t => !t.completed).sort(sortFn);
+      const completedTasks = visibleTasks.filter(t => t.completed).sort(sortFn);
+      const sortedTasks = [...incompleteTasks, ...completedTasks];
+
+      listEl.innerHTML = '';
+      sortedTasks.forEach((task) => {
+        const isCommon = task.type === 'COMMON';
+        const isEditingThisMemo = (editingMemoTaskId === task.id);
+        const deadlineInfo = getDeadlineInfo(task.deadline, task.completed);
+
+        const card = document.createElement('div');
+        card.className = 'task-card' +
+          (isCommon ? ' is-common' : '') +
+          (deadlineInfo && deadlineInfo.isUrgent ? ' urgent-card' : '') +
+          (task.completed ? ' completed' : '');
+
+        let typeBadgeHtml = '';
+        if (isCommon) {
+          const targetUnivsText = (Array.isArray(task.commonUnivs) && task.commonUnivs.length > 0)
+            ? `（対象: ${task.commonUnivs.join(' / ')}）`
+            : '';
+          typeBadgeHtml = `<span class="badge badge-common">🔗 共通事項${escapeHtml(targetUnivsText)}</span>`;
+        } else if (task.university) {
+          typeBadgeHtml = `<span class="badge badge-univ">🏫 ${escapeHtml(task.university)}</span>`;
+        }
+
+        const detailBadgeHtml = (task.detail && task.detail.trim() !== '')
+          ? `<span class="badge badge-detail">${escapeHtml(task.detail.trim())}</span>`
+          : '';
+
+        let deadlineBadgeHtml = '';
+        if (deadlineInfo) {
+          deadlineBadgeHtml = `<span class="badge badge-deadline-${deadlineInfo.level}">${escapeHtml(deadlineInfo.label)}</span>`;
+          if (task.deadlineType && task.deadlineType.trim() !== '') {
+            deadlineBadgeHtml += `<span class="badge badge-deadline-type">${escapeHtml(task.deadlineType.trim())}</span>`;
+          }
+        }
+
+        const adminMemoHtml = (task.memo && task.memo.trim() !== '')
+          ? `<div class="task-memo">${escapeHtml(task.memo.trim())}</div>`
+          : '';
+
+        const hasStudentMemo = (task.studentMemo && task.studentMemo.trim() !== '');
+        const studentMemoHtml = (!isEditingThisMemo && hasStudentMemo)
+          ? `<div class="student-memo-box"><span class="student-memo-label">💬 進捗・連絡メモ</span>${escapeHtml(task.studentMemo.trim())}</div>`
+          : '';
+
+        const urlHtml = (task.url && task.url.trim() !== '')
+          ? `<a href="${escapeHtml(task.url.trim())}" target="_blank" rel="noopener noreferrer" class="task-url">🔗 関連リンクを開く</a>`
+          : '';
+
+        const memoEditorHtml = isEditingThisMemo ? `
+          <div class="memo-edit-panel">
+            <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:4px;">
+              進捗報告・受験番号・質問などのメモ（全員に共有されます）
+            </label>
+            <textarea class="student-memo-input" placeholder="例：〇〇先生に調査書を依頼しました / 受験番号：12345">${escapeHtml(task.studentMemo || '')}</textarea>
+            <div style="display:flex;gap:6px;justify-content:flex-end;">
+              <button type="button" class="btn-outline btn-xs cancel-memo-btn">キャンセル</button>
+              <button type="button" class="btn-primary btn-xs save-memo-btn">メモを保存</button>
+            </div>
+          </div>
+        ` : '';
+
+        card.innerHTML = `
+          <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} aria-label="完了チェック">
+          <div class="task-body">
+            <div class="task-badges">
+              ${typeBadgeHtml}
+              ${detailBadgeHtml}
+              ${deadlineBadgeHtml}
+            </div>
+            <div class="task-title">${escapeHtml(task.title)}</div>
+            ${adminMemoHtml}
+            ${studentMemoHtml}
+            ${memoEditorHtml}
+            <div class="task-footer-actions">
+              ${urlHtml}
+              ${!isEditingThisMemo ? `<button type="button" class="btn-outline btn-xs open-memo-btn">✏️ ${hasStudentMemo ? 'メモを編集' : 'メモを書く'}</button>` : ''}
+            </div>
+          </div>
+        `;
+
+        card.querySelector('.task-checkbox').addEventListener('change', (e) => {
+          tasksRef.child(task.id).update({
+            completed: e.target.checked,
+            updatedAt: firebase.database.ServerValue.TIMESTAMP
+          });
+        });
+
+        const openMemoBtn = card.querySelector('.open-memo-btn');
+        if (openMemoBtn) {
+          openMemoBtn.addEventListener('click', () => {
+            editingMemoTaskId = task.id;
+            renderTasks();
+            const textarea = listEl.querySelector('.student-memo-input');
+            if (textarea) textarea.focus();
+          });
+        }
+
+        const cancelMemoBtn = card.querySelector('.cancel-memo-btn');
+        if (cancelMemoBtn) {
+          cancelMemoBtn.addEventListener('click', () => {
+            editingMemoTaskId = null;
+            renderTasks();
+          });
+        }
+
+        const saveMemoBtn = card.querySelector('.save-memo-btn');
+        if (saveMemoBtn) {
+          saveMemoBtn.addEventListener('click', () => {
+            const newMemo = card.querySelector('.student-memo-input').value.trim();
+            editingMemoTaskId = null;
+            tasksRef.child(task.id).update({
+              studentMemo: newMemo,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+              showNotice(newMemo ? 'メモを保存しました。' : 'メモを削除しました。');
+            });
+          });
+        }
+
+        listEl.appendChild(card);
+      });
+    }
+
+    // ==========================================
+    // 9. 設定モード（サブタブ切替・大学登録＆並び替え）
+    // ==========================================
+    document.getElementById('toggle-settings-btn').addEventListener('click', () => {
+      if (currentMode !== 'ADMIN') return;
+      editingMemoTaskId = null;
+      isEditingUnivMemo = false;
+      document.getElementById('task-view').classList.add('hidden');
+      document.getElementById('settings-view').classList.remove('hidden');
+      populateStudentDropdowns();
+      resetTaskForm();
+      renderManageTaskList();
+      renderUnivManageList();
+      renderModeSettings();
+    });
+
+    document.getElementById('back-to-tasks-btn').addEventListener('click', () => {
+      document.getElementById('settings-view').classList.add('hidden');
+      document.getElementById('task-view').classList.remove('hidden');
+      renderUnivTabs();
+      renderUnivMemoSection();
+      renderTasks();
+    });
+
+    document.querySelectorAll('.settings-subtab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.settings-subtab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.subtab;
+        document.getElementById('subview-tasks').classList.toggle('hidden', target !== 'tasks');
+        document.getElementById('subview-univs').classList.toggle('hidden', target !== 'univs');
+        document.getElementById('subview-modes').classList.toggle('hidden', target !== 'modes');
+      });
+    });
+
+    function populateStudentDropdowns() {
+      const ids = ['task-target', 'manage-filter-student', 'univ-manage-student'];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = STUDENT_KEYS.map(k => `
+          <option value="${k}">${escapeHtml(modesData[k]?.name || k)}</option>
+        `).join('');
+        if (prev && STUDENT_KEYS.includes(prev)) el.value = prev;
+      });
+      updateTaskUnivInputs();
+    }
+
+    document.getElementById('univ-manage-student').addEventListener('change', renderUnivManageList);
+
+    document.getElementById('add-univ-btn').addEventListener('click', () => {
+      const student = document.getElementById('univ-manage-student').value;
+      const input = document.getElementById('new-univ-name');
+      const name = input.value.trim();
+      if (!name) {
+        showNotice('大学名を入力してください。');
+        return;
+      }
+      const list = [...(univsData[student] || [])];
+      if (list.includes(name)) {
+        showNotice('すでに登録されている大学です。');
+        return;
+      }
+      list.push(name);
+      univsRef.child(student).set(list).then(() => {
+        input.value = '';
+        showNotice(`${name} を追加しました。`);
+      });
+    });
+
+    function renderUnivManageList() {
+      const container = document.getElementById('univ-manage-list');
+      const student = document.getElementById('univ-manage-student').value || 'B';
+      const list = univsData[student] || [];
+
+      if (list.length === 0) {
+        container.innerHTML = '<div class="empty-state" style="padding: 18px;">まだ大学が登録されていません。上の入力欄から追加してください。</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+      list.forEach((univ, idx) => {
+        const item = document.createElement('div');
+        item.className = 'univ-manage-item';
+        item.innerHTML = `
+          <div class="univ-manage-left">
+            <div class="order-controls-row">
+              <button type="button" class="order-btn move-univ-up" ${idx === 0 ? 'disabled' : ''} title="前へ移動">▲</button>
+              <button type="button" class="order-btn move-univ-down" ${idx === list.length - 1 ? 'disabled' : ''} title="後ろへ移動">▼</button>
+            </div>
+            <span>${idx + 1}. ${escapeHtml(univ)}</span>
+          </div>
+          <button type="button" class="btn-danger btn-xs del-univ-btn">削除</button>
+        `;
+
+        item.querySelector('.move-univ-up').onclick = () => {
+          if (idx === 0) return;
+          const next = [...list];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          univsRef.child(student).set(next);
+        };
+
+        item.querySelector('.move-univ-down').onclick = () => {
+          if (idx === list.length - 1) return;
+          const next = [...list];
+          [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+          univsRef.child(student).set(next);
+        };
+
+        const delBtn = item.querySelector('.del-univ-btn');
+        delBtn.onclick = () => {
+          if (delBtn.dataset.confirm !== 'true') {
+            delBtn.dataset.confirm = 'true';
+            delBtn.textContent = '本当に削除？';
+            setTimeout(() => {
+              if (delBtn) {
+                delBtn.dataset.confirm = 'false';
+                delBtn.textContent = '削除';
+              }
+            }, 3000);
+            return;
+          }
+          const next = list.filter((_, i) => i !== idx);
+          univsRef.child(student).set(next).then(() => {
+            showNotice(`${univ} を削除しました。`);
+          });
+        };
+
+        container.appendChild(item);
+      });
+    }
+
+    // ==========================================
+    // 10. タスク登録・編集・並び替え・削除
+    // ==========================================
+    document.getElementById('task-target').addEventListener('change', updateTaskUnivInputs);
+    document.getElementById('task-type').addEventListener('change', toggleTaskTypeUI);
+
+    function toggleTaskTypeUI() {
+      const type = document.getElementById('task-type').value;
+      document.getElementById('univ-single-row').classList.toggle('hidden', type !== 'UNIVERSITY');
+      document.getElementById('univ-multi-row').classList.toggle('hidden', type !== 'COMMON');
+    }
+
+    function updateTaskUnivInputs(preselectedSingle = '', preselectedMulti = []) {
+      const student = document.getElementById('task-target').value || 'B';
+      const list = univsData[student] || [];
+
+      const singleSelect = document.getElementById('task-univ-select');
+      if (list.length === 0) {
+        singleSelect.innerHTML = '<option value="">（先に「大学の登録・並び替え」から大学を追加してください）</option>';
+      } else {
+        singleSelect.innerHTML = list.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+        if (preselectedSingle && list.includes(preselectedSingle)) {
+          singleSelect.value = preselectedSingle;
+        }
+      }
+
+      const multiContainer = document.getElementById('task-common-univs');
+      if (list.length === 0) {
+        multiContainer.innerHTML = '<span class="form-hint">大学が未登録です。「大学の登録・並び替え」から登録するとここに表示されます。</span>';
+      } else {
+        multiContainer.innerHTML = list.map(u => {
+          const checked = preselectedMulti.includes(u) ? 'checked' : '';
+          return `
+            <label class="checkbox-pill">
+              <input type="checkbox" name="common-univ-chk" value="${escapeHtml(u)}" ${checked}>
+              <span>${escapeHtml(u)}</span>
+            </label>
+          `;
+        }).join('');
+      }
+    }
+
+    function resetTaskForm() {
+      document.getElementById('edit-task-id').value = '';
+      document.getElementById('task-form-title').textContent = '新規タスクの登録';
+      document.getElementById('save-task-btn').textContent = 'タスクを保存する';
+      document.getElementById('cancel-edit-btn').classList.add('hidden');
+      document.getElementById('task-type').value = 'UNIVERSITY';
+      toggleTaskTypeUI();
+      updateTaskUnivInputs();
+      document.getElementById('task-detail').value = '';
+      document.getElementById('task-title').value = '';
+      document.getElementById('task-deadline').value = '';
+      document.getElementById('task-deadline-type').value = '';
+      document.getElementById('task-url').value = '';
+      document.getElementById('task-memo').value = '';
+    }
+
+    document.getElementById('cancel-edit-btn').addEventListener('click', resetTaskForm);
+
+    document.getElementById('save-task-btn').addEventListener('click', () => {
+      if (currentMode !== 'ADMIN') return;
+
+      const editId = document.getElementById('edit-task-id').value;
+      const target = document.getElementById('task-target').value;
+      const type = document.getElementById('task-type').value;
+      const university = document.getElementById('task-univ-select').value;
+      const commonUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+      const detail = document.getElementById('task-detail').value.trim();
+      const title = document.getElementById('task-title').value.trim();
+      const deadline = document.getElementById('task-deadline').value.trim();
+      const deadlineType = document.getElementById('task-deadline-type').value.trim();
+      const url = document.getElementById('task-url').value.trim();
+      const memo = document.getElementById('task-memo').value.trim();
+
+      if (type === 'UNIVERSITY' && !university) {
+        showNotice('対象の大学を選択してください（未登録の場合は先に大学を追加してください）。');
+        return;
+      }
+      if (type === 'COMMON' && commonUnivs.length === 0) {
+        showNotice('共通タスクを表示する大学を1つ以上チェックしてください。');
+        return;
+      }
+      if (!title) {
+        showNotice('タスク内容を入力してください。');
+        return;
+      }
+
+      const payload = {
+        target,
+        type,
+        university: type === 'UNIVERSITY' ? university : '',
+        commonUnivs: type === 'COMMON' ? commonUnivs : [],
+        detail,
+        title,
+        deadline,
+        deadlineType: deadline ? deadlineType : '',
+        url,
+        memo,
+        updatedAt: firebase.database.ServerValue.TIMESTAMP
+      };
+
+      if (editId) {
+        tasksRef.child(editId).update(payload).then(() => {
+          resetTaskForm();
+          showNotice('タスクを更新しました。');
+        });
+      } else {
+        const existing = getStudentTasks(target);
+        const maxOrder = existing.reduce((max, t, idx) => Math.max(max, typeof t.order === 'number' ? t.order : idx), -1);
+        payload.order = maxOrder + 1;
+        payload.completed = false;
+        payload.studentMemo = '';
+        payload.createdAt = firebase.database.ServerValue.TIMESTAMP;
+
+        tasksRef.push(payload).then(() => {
+          document.getElementById('manage-filter-student').value = target;
+          resetTaskForm();
+          showNotice('新しいタスクを登録しました。');
+        });
+      }
+    });
+
+    document.getElementById('manage-filter-student').addEventListener('change', renderManageTaskList);
+
+    function renderManageTaskList() {
+      const container = document.getElementById('manage-task-list');
+      const filterStudent = document.getElementById('manage-filter-student').value || 'B';
+      if (!container) return;
+
+      const tasks = getStudentTasks(filterStudent);
+
+      if (tasks.length === 0) {
+        container.innerHTML = '<div class="empty-state" style="padding: 20px;">この対象者の登録済みタスクはありません。</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+      tasks.forEach((task, index) => {
+        const row = document.createElement('div');
+        row.className = 'manage-task-item';
+
+        const tagText = task.type === 'COMMON'
+          ? `🔗 共通 (${(task.commonUnivs || []).join(', ')})`
+          : `🏫 ${task.university || '大学未指定'}`;
+
+        const deadlineBadge = task.deadline
+          ? ` / 期限:${task.deadline}${task.deadlineType ? `(${task.deadlineType})` : ''}`
+          : '';
+
+        row.innerHTML = `
+          <div class="order-controls">
+            <button type="button" class="order-btn move-up" ${index === 0 ? 'disabled' : ''} title="上へ移動">▲</button>
+            <button type="button" class="order-btn move-down" ${index === tasks.length - 1 ? 'disabled' : ''} title="下へ移動">▼</button>
+          </div>
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-size: 0.76rem; color: var(--muted); font-weight: 700;">
+              ${escapeHtml(tagText)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
+            </div>
+            <div style="font-size: 0.92rem; font-weight: 700; word-break: break-word;">${escapeHtml(task.title)}</div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-shrink: 0;">
+            <button type="button" class="btn-outline btn-xs edit-btn">編集</button>
+            <button type="button" class="btn-danger btn-xs delete-btn">削除</button>
+          </div>
+        `;
+
+        row.querySelector('.move-up').onclick = () => swapTaskOrder(tasks, index, index - 1);
+        row.querySelector('.move-down').onclick = () => swapTaskOrder(tasks, index, index + 1);
+
+        row.querySelector('.edit-btn').onclick = () => {
+          document.getElementById('edit-task-id').value = task.id;
+          document.getElementById('task-form-title').textContent = 'タスクの編集';
+          document.getElementById('save-task-btn').textContent = '変更を保存する';
+          document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+          document.getElementById('task-target').value = task.target || 'B';
+          document.getElementById('task-type').value = task.type || 'UNIVERSITY';
+          toggleTaskTypeUI();
+          updateTaskUnivInputs(task.university || '', task.commonUnivs || []);
+
+          document.getElementById('task-detail').value = task.detail || '';
+          document.getElementById('task-title').value = task.title || '';
+          document.getElementById('task-deadline').value = task.deadline || '';
+          document.getElementById('task-deadline-type').value = task.deadlineType || '';
+          document.getElementById('task-url').value = task.url || '';
+          document.getElementById('task-memo').value = task.memo || '';
+
+          document.getElementById('settings-view').scrollIntoView({ behavior: 'smooth' });
+        };
+
+        const delBtn = row.querySelector('.delete-btn');
+        delBtn.onclick = () => {
+          if (delBtn.dataset.confirm !== 'true') {
+            delBtn.dataset.confirm = 'true';
+            delBtn.textContent = '本当に削除？';
+            setTimeout(() => {
+              if (delBtn) {
+                delBtn.dataset.confirm = 'false';
+                delBtn.textContent = '削除';
+              }
+            }, 3000);
+            return;
+          }
+          tasksRef.child(task.id).remove().then(() => {
+            if (document.getElementById('edit-task-id').value === task.id) {
+              resetTaskForm();
+            }
+            showNotice('タスクを削除しました。');
+          });
+        };
+
+        container.appendChild(row);
+      });
+    }
+
+    function swapTaskOrder(tasks, idxA, idxB) {
+      if (idxB < 0 || idxB >= tasks.length) return;
+      const reordered = [...tasks];
+      const temp = reordered[idxA];
+      reordered[idxA] = reordered[idxB];
+      reordered[idxB] = temp;
+
+      const updates = {};
+      reordered.forEach((t, i) => {
+        updates[`${t.id}/order`] = i;
+      });
+      tasksRef.update(updates);
+    }
+
+    // ==========================================
+    // 11. モード名・4桁PIN設定
+    // ==========================================
+    function renderModeSettings() {
+      const container = document.getElementById('mode-settings-list');
+      if (!container) return;
+
+      container.innerHTML = MODE_KEYS.map(key => {
+        const item = modesData[key] || DEFAULT_MODES[key];
+        return `
+          <div class="mode-setting-item">
+            <span class="mode-key-label">${MODE_SHORT_LABELS[key]}</span>
+            <input type="text" id="setting-name-${key}" value="${escapeHtml(item.name)}" placeholder="表示名">
+            <input type="text" id="setting-pin-${key}" value="${escapeHtml(item.pin)}" maxlength="4" inputmode="numeric" placeholder="4桁PIN">
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('save-modes-btn').addEventListener('click', () => {
+      if (currentMode !== 'ADMIN') return;
+
+      const updatedModes = {};
+      for (const key of MODE_KEYS) {
+        const nameVal = document.getElementById(`setting-name-${key}`).value.trim();
+        const pinVal = document.getElementById(`setting-pin-${key}`).value.trim();
+
+        if (!nameVal) {
+          showNotice(`${MODE_SHORT_LABELS[key]}の表示名を入力してください。`);
+          return;
+        }
+        if (!/^\d{4}$/.test(pinVal)) {
+          showNotice(`${MODE_SHORT_LABELS[key]}のPINは4桁の半角数字にしてください。`);
+          return;
+        }
+        updatedModes[key] = { name: nameVal, pin: pinVal };
+      }
+
+      modesRef.set(updatedModes).then(() => {
+        showNotice('モード名とPINを保存しました。');
+      });
+    });
+
+    // ==========================================
+    // 12. ユーティリティ＆イベント初期化
+    // ==========================================
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showNotice(message) {
+      let toast = document.getElementById('app-toast');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'app-toast';
+        toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 20px;border-radius:999px;font-size:0.85rem;font-weight:700;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.2s;white-space:nowrap;';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.style.opacity = '1';
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+    }
+
+    document.getElementById('login-btn').addEventListener('click', attemptLogin);
+    document.getElementById('pin-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') attemptLogin();
+    });
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      currentMode = null;
+      editingMemoTaskId = null;
+      isEditingUnivMemo = false;
+      document.getElementById('app-screen').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      renderModeSelectGrid();
+    });
+  </script>
+</body>
+</html>
