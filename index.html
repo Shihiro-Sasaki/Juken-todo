@@ -328,6 +328,11 @@
       border-left-color: var(--danger);
       background: #fffafa;
     }
+    .task-card.locked-card {
+      background: #f8fafc;
+      border-color: #e2e8f0;
+      border-left-color: #94a3b8;
+    }
     .task-card.completed {
       opacity: 0.72;
       background: #f8fafc;
@@ -347,6 +352,10 @@
       cursor: pointer;
       accent-color: var(--success);
       flex-shrink: 0;
+    }
+    .task-checkbox:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
     }
     .task-body { flex: 1; min-width: 0; }
     .task-badges {
@@ -369,10 +378,21 @@
     .badge-univ { background: #e0e7ff; color: #3730a3; }
     .badge-detail { background: #f1f5f9; color: #475569; }
     .badge-subtask { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+    .badge-locked { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
+    .badge-unlocked-manual { background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
     .badge-deadline-normal { background: #f1f5f9; color: #334155; }
     .badge-deadline-soon { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
     .badge-deadline-urgent { background: var(--danger); color: #fff; }
     .badge-deadline-type { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+    .btn-unlock {
+      background: #eff6ff;
+      color: var(--primary);
+      border: 1px solid #93c5fd;
+    }
+    .btn-unlock:hover {
+      background: #dbeafe;
+    }
 
     .task-title {
       font-size: 1.05rem;
@@ -414,6 +434,10 @@
       cursor: pointer;
       user-select: none;
     }
+    .subtask-row.is-locked {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
     .subtask-checkbox {
       width: 18px;
       height: 18px;
@@ -421,6 +445,9 @@
       accent-color: var(--success);
       cursor: pointer;
       flex-shrink: 0;
+    }
+    .subtask-checkbox:disabled {
+      cursor: not-allowed;
     }
     .subtask-text {
       flex: 1;
@@ -816,12 +843,12 @@
 
             <div class="form-row">
               <label>4. 学部・入試方式などの補足（任意）</label>
-              <input type="text" id="task-detail" placeholder="例：学部/方式など">
+              <input type="text" id="task-detail" placeholder="例：経済学部 一般選抜、全学部統一入試など">
             </div>
 
             <div class="form-row">
               <label>5. タスク内容（必須）</label>
-              <input type="text" id="task-title" placeholder="">
+              <input type="text" id="task-title" placeholder="例：Web出願・書類郵送セット、UCAROアカウント作成など">
             </div>
 
             <!-- 子チェックリスト作成エリア -->
@@ -834,9 +861,16 @@
               <span class="form-hint">※「顔写真アップロード」「受験料振込」「調査書同封」「簡易書留で郵送」など、細かい手順を分けたいときに便利です（空欄なら表示されません）。</span>
             </div>
 
+            <!-- 受付開始日（期間前ロック用） -->
+            <div class="form-row">
+              <label>7. 受付開始日（任意・設定すると開始日まで親・子チェックをロック）</label>
+              <input type="date" id="task-start-date">
+              <span class="form-hint">※空欄なら最初からチェック可能です。設定した場合も管理モードからワンタップで即時解放できます。</span>
+            </div>
+
             <div class="form-row-2col">
               <div class="form-row">
-                <label>7. 期限日（任意）</label>
+                <label>8. 期限日（任意）</label>
                 <input type="date" id="task-deadline">
               </div>
               <div class="form-row">
@@ -852,13 +886,13 @@
             </div>
 
             <div class="form-row">
-              <label>8. 関連URL（任意・空欄なら閲覧時に非表示）</label>
+              <label>9. 関連URL（任意・空欄なら閲覧時に非表示）</label>
               <input type="url" id="task-url" placeholder="https://...">
             </div>
 
             <div class="form-row">
-              <label>9. 管理者からのメモ・注意事項（任意・空欄なら閲覧時に非表示）</label>
-              <textarea id="task-memo" placeholder=""></textarea>
+              <label>10. 管理者からのメモ・注意事項（任意・空欄なら閲覧時に非表示）</label>
+              <textarea id="task-memo" placeholder="例：簡易書留で郵送すること、証明写真データが必要"></textarea>
             </div>
 
             <div style="display: flex; gap: 8px; margin-top: 6px;">
@@ -896,7 +930,7 @@
             <div class="form-row">
               <label>追加する大学名</label>
               <div style="display: flex; gap: 8px;">
-                <input type="text" id="new-univ-name" placeholder="◯◯大学">
+                <input type="text" id="new-univ-name" placeholder="例：早稲田大学、明治大学 など">
                 <button type="button" id="add-univ-btn" class="btn-primary" style="white-space: nowrap;">追加</button>
               </div>
             </div>
@@ -1249,7 +1283,7 @@
             <label style="display:block;font-size:0.8rem;font-weight:800;color:var(--text);margin-bottom:6px;">
               📝 ${escapeHtml(selectedUnivTab)} の専用メモ（全員でリアルタイム共有）
             </label>
-            <textarea id="univ-memo-textarea" placeholder="">${escapeHtml(currentMemo)}</textarea>
+            <textarea id="univ-memo-textarea" placeholder="例：マイページID、受験番号、試験会場・集合時間、合格発表日、連絡事項など">${escapeHtml(currentMemo)}</textarea>
             <div style="display:flex;gap:8px;justify-content:flex-end;">
               <button type="button" id="cancel-univ-memo-btn" class="btn-outline btn-xs">キャンセル</button>
               <button type="button" id="save-univ-memo-btn" class="btn-primary btn-xs">メモを保存</button>
@@ -1304,8 +1338,46 @@
     }
 
     // ==========================================
-    // 7. 締切アラート計算ロジック
+    // 7. 開始日ロック判定＆締切アラート計算ロジック
     // ==========================================
+    function getLockStatus(task) {
+      if (!task.startDate || task.startDate.trim() === '') {
+        return { isLocked: false, isFutureDate: false, isManuallyUnlocked: false, label: '' };
+      }
+
+      const parts = task.startDate.split('-').map(Number);
+      if (parts.length !== 3) {
+        return { isLocked: false, isFutureDate: false, isManuallyUnlocked: false, label: '' };
+      }
+
+      const startDateObj = new Date(parts[0], parts[1] - 1, parts[2]);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((startDateObj - today) / (1000 * 60 * 60 * 24));
+      const dateText = `${parts[1]}/${parts[2]}`;
+
+      if (diffDays <= 0) {
+        // すでに開始日当日または過ぎているため自動解除
+        return { isLocked: false, isFutureDate: false, isManuallyUnlocked: false, label: '' };
+      }
+
+      if (task.manualUnlocked) {
+        return {
+          isLocked: false,
+          isFutureDate: true,
+          isManuallyUnlocked: true,
+          label: `🔓 管理者解放済（本来 ${dateText} 開始）`
+        };
+      }
+
+      return {
+        isLocked: true,
+        isFutureDate: true,
+        isManuallyUnlocked: false,
+        label: `🔒 ${dateText}から受付開始（あと${diffDays}日）`
+      };
+    }
+
     function getDeadlineInfo(deadlineStr, isCompleted) {
       if (!deadlineStr || deadlineStr.trim() === '') return null;
 
@@ -1337,7 +1409,7 @@
     }
 
     // ==========================================
-    // 8. タスクカード描画（子チェックリスト・ソート・未完了フィルター対応）
+    // 8. タスクカード描画（期間前ロック・管理モードワンタップ解放・子チェックリスト対応）
     // ==========================================
     document.getElementById('sort-mode-select').addEventListener('change', (e) => {
       sortMode = e.target.value;
@@ -1393,12 +1465,15 @@
       sortedTasks.forEach((task) => {
         const isCommon = task.type === 'COMMON';
         const isEditingThisMemo = (editingMemoTaskId === task.id);
+        const lockStatus = getLockStatus(task);
+        const isLocked = lockStatus.isLocked;
         const deadlineInfo = getDeadlineInfo(task.deadline, task.completed);
         const subtasks = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text) : [];
 
         const card = document.createElement('div');
         card.className = 'task-card' +
           (isCommon ? ' is-common' : '') +
+          (isLocked && !task.completed ? ' locked-card' : '') +
           (deadlineInfo && deadlineInfo.isUrgent ? ' urgent-card' : '') +
           (task.completed ? ' completed' : '');
 
@@ -1416,6 +1491,12 @@
           ? `<span class="badge badge-detail">${escapeHtml(task.detail.trim())}</span>`
           : '';
 
+        let lockBadgeHtml = '';
+        if (lockStatus.label) {
+          const badgeClass = lockStatus.isManuallyUnlocked ? 'badge-unlocked-manual' : 'badge-locked';
+          lockBadgeHtml = `<span class="badge ${badgeClass}">${escapeHtml(lockStatus.label)}</span>`;
+        }
+
         let subtaskBadgeHtml = '';
         if (subtasks.length > 0) {
           const doneSubCount = subtasks.filter(s => s.done).length;
@@ -1430,13 +1511,13 @@
           }
         }
 
-        // 子チェックリストHTML（空欄時は非表示）
+        // 子チェックリストHTML（期間前ロック時はdisabled）
         let subtasksHtml = '';
         if (subtasks.length > 0) {
           const doneSubCount = subtasks.filter(s => s.done).length;
           const rowsHtml = subtasks.map((sub, sIdx) => `
-            <label class="subtask-row ${sub.done ? 'done' : ''}">
-              <input type="checkbox" class="subtask-checkbox" data-sub-idx="${sIdx}" ${sub.done ? 'checked' : ''}>
+            <label class="subtask-row ${sub.done ? 'done' : ''} ${isLocked ? 'is-locked' : ''}">
+              <input type="checkbox" class="subtask-checkbox" data-sub-idx="${sIdx}" ${sub.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
               <span class="subtask-text">${escapeHtml(sub.text)}</span>
             </label>
           `).join('');
@@ -1444,7 +1525,7 @@
           subtasksHtml = `
             <div class="subtask-list-box">
               <div class="subtask-header">
-                <span>📋 チェックリスト</span>
+                <span>📋 チェックリスト${isLocked ? '（受付開始までロック中）' : ''}</span>
                 <span>${doneSubCount} / ${subtasks.length} 完了</span>
               </div>
               <div class="subtask-items">${rowsHtml}</div>
@@ -1465,12 +1546,22 @@
           ? `<a href="${escapeHtml(task.url.trim())}" target="_blank" rel="noopener noreferrer" class="task-url">🔗 関連リンクを開く</a>`
           : '';
 
+        // 管理モード専用：開始日前タスクのワンタップ解放／再ロックボタン
+        let adminUnlockBtnHtml = '';
+        if (currentMode === 'ADMIN' && lockStatus.isFutureDate) {
+          if (isLocked) {
+            adminUnlockBtnHtml = `<button type="button" class="btn-unlock btn-xs toggle-lock-btn">🔓 今すぐ解放する</button>`;
+          } else {
+            adminUnlockBtnHtml = `<button type="button" class="btn-outline btn-xs toggle-lock-btn">🔒 再びロックする</button>`;
+          }
+        }
+
         const memoEditorHtml = isEditingThisMemo ? `
           <div class="memo-edit-panel">
             <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:4px;">
               進捗報告・受験番号・質問などのメモ（全員に共有されます）
             </label>
-            <textarea class="student-memo-input" placeholder="例：受験番号：12345">${escapeHtml(task.studentMemo || '')}</textarea>
+            <textarea class="student-memo-input" placeholder="例：〇〇先生に調査書を依頼しました / 受験番号：12345">${escapeHtml(task.studentMemo || '')}</textarea>
             <div style="display:flex;gap:6px;justify-content:flex-end;">
               <button type="button" class="btn-outline btn-xs cancel-memo-btn">キャンセル</button>
               <button type="button" class="btn-primary btn-xs save-memo-btn">メモを保存</button>
@@ -1479,11 +1570,12 @@
         ` : '';
 
         card.innerHTML = `
-          <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} aria-label="完了チェック">
+          <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} ${isLocked ? 'disabled' : ''} aria-label="完了チェック">
           <div class="task-body">
             <div class="task-badges">
               ${typeBadgeHtml}
               ${detailBadgeHtml}
+              ${lockBadgeHtml}
               ${subtaskBadgeHtml}
               ${deadlineBadgeHtml}
             </div>
@@ -1494,22 +1586,45 @@
             ${memoEditorHtml}
             <div class="task-footer-actions">
               ${urlHtml}
+              ${adminUnlockBtnHtml}
               ${!isEditingThisMemo ? `<button type="button" class="btn-outline btn-xs open-memo-btn">✏️ ${hasStudentMemo ? 'メモを編集' : 'メモを書く'}</button>` : ''}
             </div>
           </div>
         `;
 
-        // 親タスク完了チェック
+        // 管理モードワンタップ解放／再ロックボタンのイベント
+        const toggleLockBtn = card.querySelector('.toggle-lock-btn');
+        if (toggleLockBtn) {
+          toggleLockBtn.addEventListener('click', () => {
+            const nextUnlocked = isLocked;
+            tasksRef.child(task.id).update({
+              manualUnlocked: nextUnlocked,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+              showNotice(nextUnlocked ? '🔓 ロックを解除し、全員がチェックできるようにしました！' : '🔒 開始日まで再びロックしました。');
+            });
+          });
+        }
+
+        // 親タスク完了チェック（ロック中は動作しない）
         card.querySelector('.task-checkbox').addEventListener('change', (e) => {
+          if (isLocked) {
+            e.target.checked = task.completed;
+            return;
+          }
           tasksRef.child(task.id).update({
             completed: e.target.checked,
             updatedAt: firebase.database.ServerValue.TIMESTAMP
           });
         });
 
-        // 子チェックリスト個別チェック（リアルタイム同期）
+        // 子チェックリスト個別チェック（ロック中は動作しない）
         card.querySelectorAll('.subtask-checkbox').forEach(chk => {
           chk.addEventListener('change', (e) => {
+            if (isLocked) {
+              e.target.checked = !e.target.checked;
+              return;
+            }
             const sIdx = Number(e.target.dataset.subIdx);
             const nextSubtasks = subtasks.map((item, i) =>
               i === sIdx ? { text: item.text, done: e.target.checked } : { text: item.text, done: Boolean(item.done) }
@@ -1519,7 +1634,6 @@
               subtasks: nextSubtasks,
               updatedAt: firebase.database.ServerValue.TIMESTAMP
             };
-            // 子項目がすべて完了になったら親タスクも自動で完了にする
             if (allSubDone && !task.completed) {
               updates.completed = true;
               showNotice('すべての手順が完了したため、タスクを完了にしました！');
@@ -1698,7 +1812,7 @@
     }
 
     // ==========================================
-    // 10. タスク登録・編集・並び替え・削除（子チェックリスト編集含む）
+    // 10. タスク登録・編集・並び替え・削除（開始日・子チェックリスト編集含む）
     // ==========================================
     document.getElementById('task-target').addEventListener('change', updateTaskUnivInputs);
     document.getElementById('task-type').addEventListener('change', toggleTaskTypeUI);
@@ -1739,7 +1853,6 @@
       }
     }
 
-    // 子チェックリスト入力欄の描画・追加・削除・並び替え
     function syncFormSubtasksFromDOM() {
       const inputs = document.querySelectorAll('.subtask-text-input');
       inputs.forEach((inp, idx) => {
@@ -1767,7 +1880,7 @@
             <button type="button" class="order-btn sub-up-btn" ${idx === 0 ? 'disabled' : ''} title="上へ">▲</button>
             <button type="button" class="order-btn sub-down-btn" ${idx === formSubtasks.length - 1 ? 'disabled' : ''} title="下へ">▼</button>
           </div>
-          <input type="text" class="subtask-text-input" value="${escapeHtml(item.text)}" placeholder="">
+          <input type="text" class="subtask-text-input" value="${escapeHtml(item.text)}" placeholder="例：顔写真データアップロード">
           <button type="button" class="btn-danger btn-xs sub-del-btn">削除</button>
         `;
 
@@ -1815,6 +1928,7 @@
       document.getElementById('task-title').value = '';
       formSubtasks = [];
       renderSubtaskEditor();
+      document.getElementById('task-start-date').value = '';
       document.getElementById('task-deadline').value = '';
       document.getElementById('task-deadline-type').value = '';
       document.getElementById('task-url').value = '';
@@ -1834,6 +1948,7 @@
       const commonUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
       const detail = document.getElementById('task-detail').value.trim();
       const title = document.getElementById('task-title').value.trim();
+      const startDate = document.getElementById('task-start-date').value.trim();
       const deadline = document.getElementById('task-deadline').value.trim();
       const deadlineType = document.getElementById('task-deadline-type').value.trim();
       const url = document.getElementById('task-url').value.trim();
@@ -1864,6 +1979,7 @@
         detail,
         title,
         subtasks: cleanSubtasks,
+        startDate,
         deadline,
         deadlineType: deadline ? deadlineType : '',
         url,
@@ -1872,6 +1988,10 @@
       };
 
       if (editId) {
+        const prevTask = tasksData[editId] || {};
+        if (!startDate || prevTask.startDate !== startDate) {
+          payload.manualUnlocked = false;
+        }
         tasksRef.child(editId).update(payload).then(() => {
           resetTaskForm();
           showNotice('タスクを更新しました。');
@@ -1881,6 +2001,7 @@
         const maxOrder = existing.reduce((max, t, idx) => Math.max(max, typeof t.order === 'number' ? t.order : idx), -1);
         payload.order = maxOrder + 1;
         payload.completed = false;
+        payload.manualUnlocked = false;
         payload.studentMemo = '';
         payload.createdAt = firebase.database.ServerValue.TIMESTAMP;
 
@@ -1917,6 +2038,7 @@
 
         const subCount = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text).length : 0;
         const subBadge = subCount > 0 ? ` / ☑️子項目${subCount}件` : '';
+        const startBadge = task.startDate ? ` / 開始:${task.startDate}` : '';
 
         const deadlineBadge = task.deadline
           ? ` / 期限:${task.deadline}${task.deadlineType ? `(${task.deadlineType})` : ''}`
@@ -1929,7 +2051,7 @@
           </div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: 0.76rem; color: var(--muted); font-weight: 700;">
-              ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
+              ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(startBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
             </div>
             <div style="font-size: 0.92rem; font-weight: 700; word-break: break-word;">${escapeHtml(task.title)}</div>
           </div>
@@ -1961,6 +2083,7 @@
             : [];
           renderSubtaskEditor();
 
+          document.getElementById('task-start-date').value = task.startDate || '';
           document.getElementById('task-deadline').value = task.deadline || '';
           document.getElementById('task-deadline-type').value = task.deadlineType || '';
           document.getElementById('task-url').value = task.url || '';
