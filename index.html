@@ -475,14 +475,21 @@
     /* 空欄時非表示になる管理者メモ・URLエリア */
     .task-memo {
       font-size: 0.88rem;
-      color: #334155;
-      background: #f8fafc;
+      color: #1e3a8a;
+      background: #eff6ff;
       padding: 10px 12px;
       border-radius: 8px;
-      border: 1px solid var(--border-light);
+      border: 1px solid #bfdbfe;
       margin-top: 10px;
       white-space: pre-wrap;
       word-break: break-word;
+    }
+    .admin-memo-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      margin-bottom: 3px;
+      color: #1d4ed8;
     }
 
     /* 受験生・報告メモエリア */
@@ -533,9 +540,18 @@
       border: 1px solid var(--border);
       border-radius: 10px;
     }
+    .memo-edit-panel.admin-memo-panel {
+      background: #eff6ff;
+      border-color: #93c5fd;
+    }
     .memo-edit-panel textarea {
       min-height: 64px;
       font-size: 0.88rem;
+      margin-bottom: 8px;
+    }
+    .memo-edit-panel input[type="url"] {
+      padding: 8px 10px;
+      font-size: 0.86rem;
       margin-bottom: 8px;
     }
 
@@ -761,7 +777,7 @@
     <input type="password" id="pin-input" class="pin-input" maxlength="4" inputmode="numeric" placeholder="0000">
     <div id="auth-error" class="error-msg"></div>
     <button id="login-btn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">ログイン</button>
-    <div class="version-label">v1.2</div>
+    <div class="version-label">v1.3</div>
   </div>
 
   <!-- メインアプリ画面 -->
@@ -1055,7 +1071,8 @@
     let selectedUnivTab = 'ALL';     // 選択中の大学タブ
     let sortMode = 'CUSTOM';         // 'CUSTOM' (設定順) | 'DEADLINE' (期限が近い順)
     let hideCompleted = false;       // 未完了のみ表示フラグ
-    let editingMemoTaskId = null;    // 現在タスクメモ編集中のタスクID
+    let editingMemoTaskId = null;    // 現在「進捗・連絡メモ」編集中のタスクID
+    let editingAdminMemoTaskId = null; // 現在「管理者からのメッセージ＆関連URL」編集中のタスクID
     let isEditingUnivMemo = false;   // 現在大学メモ編集中かどうか
     let formSubtasks = [];           // 設定フォームで編集中の子チェックリスト [{ text, done }]
 
@@ -1101,7 +1118,6 @@
         renderTasks();
         if (currentMode === 'ADMIN') {
           renderUnivManageList();
-          // 現在の選択値を維持したまま大学選択肢を更新
           const currentSingle = document.getElementById('task-univ-select').value;
           const currentMulti = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
           updateTaskUnivInputs(currentSingle, currentMulti);
@@ -1181,6 +1197,7 @@
       document.getElementById('pin-input').value = '';
       currentMode = selectedLoginMode;
       editingMemoTaskId = null;
+      editingAdminMemoTaskId = null;
       isEditingUnivMemo = false;
 
       if (STUDENT_KEYS.includes(currentMode)) {
@@ -1238,6 +1255,7 @@
           selectedStudent = btn.dataset.student;
           selectedUnivTab = 'ALL';
           editingMemoTaskId = null;
+          editingAdminMemoTaskId = null;
           isEditingUnivMemo = false;
           renderStudentTabs();
           renderUnivTabs();
@@ -1314,6 +1332,7 @@
         btn.onclick = () => {
           selectedUnivTab = btn.dataset.univ;
           editingMemoTaskId = null;
+          editingAdminMemoTaskId = null;
           isEditingUnivMemo = false;
           renderUnivTabs();
           renderUnivMemoSection();
@@ -1433,7 +1452,7 @@
     }
 
     // ==========================================
-    // 8. タスクカード描画（親タスク順番強制・子チェック自由順・ロックON/OFF対応）
+    // 8. タスクカード描画（親タスク順番強制・子チェック自由順・ロックON/OFF・管理者メッセージ＆関連URL直接編集対応）
     // ==========================================
     document.getElementById('sort-mode-select').addEventListener('change', (e) => {
       sortMode = e.target.value;
@@ -1490,7 +1509,8 @@
       listEl.innerHTML = '';
       sortedTasks.forEach((task) => {
         const isCommon = task.type === 'COMMON';
-        const isEditingThisMemo = (editingMemoTaskId === task.id);
+        const isEditingThisStudentMemo = (editingMemoTaskId === task.id);
+        const isEditingThisAdminMemo = (editingAdminMemoTaskId === task.id);
         const isLocked = Boolean(task.locked);
         const pos = getTaskPosition(task);
         const deadlineInfo = getDeadlineInfo(task.deadline, task.completed);
@@ -1576,16 +1596,18 @@
           `;
         }
 
-        const adminMemoHtml = (task.memo && task.memo.trim() !== '')
-          ? `<div class="task-memo">${escapeHtml(task.memo.trim())}</div>`
+        const hasAdminMemo = (task.memo && task.memo.trim() !== '');
+        const adminMemoHtml = (!isEditingThisAdminMemo && hasAdminMemo)
+          ? `<div class="task-memo"><span class="admin-memo-label">📢 管理者からのメッセージ・注意事項</span>${escapeHtml(task.memo.trim())}</div>`
           : '';
 
         const hasStudentMemo = (task.studentMemo && task.studentMemo.trim() !== '');
-        const studentMemoHtml = (!isEditingThisMemo && hasStudentMemo)
+        const studentMemoHtml = (!isEditingThisStudentMemo && hasStudentMemo)
           ? `<div class="student-memo-box"><span class="student-memo-label">💬 進捗・連絡メモ</span>${escapeHtml(task.studentMemo.trim())}</div>`
           : '';
 
-        const urlHtml = (task.url && task.url.trim() !== '')
+        const hasUrl = (task.url && task.url.trim() !== '');
+        const urlHtml = (!isEditingThisAdminMemo && hasUrl)
           ? `<a href="${escapeHtml(task.url.trim())}" target="_blank" rel="noopener noreferrer" class="task-url">🔗 関連リンクを開く</a>`
           : '';
 
@@ -1598,7 +1620,26 @@
           }
         }
 
-        const memoEditorHtml = isEditingThisMemo ? `
+        // 管理者からのメッセージ＆関連URL編集パネル（管理モード専用）
+        const adminMemoEditorHtml = isEditingThisAdminMemo ? `
+          <div class="memo-edit-panel admin-memo-panel">
+            <label style="display:block;font-size:0.78rem;font-weight:800;color:#1d4ed8;margin-bottom:4px;">
+              📢 管理者からのメッセージ・注意事項（空欄なら非表示）
+            </label>
+            <textarea class="admin-memo-input" placeholder="例：簡易書留で郵送すること、証明写真データが必要">${escapeHtml(task.memo || '')}</textarea>
+            <label style="display:block;font-size:0.78rem;font-weight:800;color:#1d4ed8;margin-bottom:4px;">
+              🔗 関連URL（空欄なら非表示）
+            </label>
+            <input type="url" class="admin-url-input" value="${escapeHtml(task.url || '')}" placeholder="https://...">
+            <div style="display:flex;gap:6px;justify-content:flex-end;">
+              <button type="button" class="btn-outline btn-xs cancel-admin-memo-btn">キャンセル</button>
+              <button type="button" class="btn-primary btn-xs save-admin-memo-btn">保存</button>
+            </div>
+          </div>
+        ` : '';
+
+        // 進捗・連絡メモ編集パネル（全モード共通）
+        const studentMemoEditorHtml = isEditingThisStudentMemo ? `
           <div class="memo-edit-panel">
             <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:4px;">
               進捗報告・受験番号・質問などのメモ（全員に共有されます）
@@ -1610,6 +1651,15 @@
             </div>
           </div>
         ` : '';
+
+        // フッターのボタン群（管理モード時は「メモ編集」と「管理者メッセージ・URL編集」の2つを表示）
+        const studentMemoBtnHtml = !isEditingThisStudentMemo
+          ? `<button type="button" class="btn-outline btn-xs open-memo-btn">✏️ ${hasStudentMemo ? 'メモを編集' : 'メモを書く'}</button>`
+          : '';
+
+        const adminMemoBtnHtml = (currentMode === 'ADMIN' && !isEditingThisAdminMemo)
+          ? `<button type="button" class="btn-outline btn-xs open-admin-memo-btn" style="border-color:#93c5fd;color:#1d4ed8;">📢 ${(hasAdminMemo || hasUrl) ? '管理者メッセージ・URLを編集' : '管理者メッセージ・URLを書く'}</button>`
+          : '';
 
         card.innerHTML = `
           <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} ${isMainCheckboxDisabled ? 'disabled' : ''} aria-label="完了チェック">
@@ -1626,12 +1676,14 @@
             <div class="task-title">${escapeHtml(task.title)}</div>
             ${subtasksHtml}
             ${adminMemoHtml}
+            ${adminMemoEditorHtml}
             ${studentMemoHtml}
-            ${memoEditorHtml}
+            ${studentMemoEditorHtml}
             <div class="task-footer-actions">
               ${urlHtml}
               ${adminLockToggleHtml}
-              ${!isEditingThisMemo ? `<button type="button" class="btn-outline btn-xs open-memo-btn">✏️ ${hasStudentMemo ? 'メモを編集' : 'メモを書く'}</button>` : ''}
+              ${studentMemoBtnHtml}
+              ${adminMemoBtnHtml}
             </div>
           </div>
         `;
@@ -1704,10 +1756,12 @@
           });
         });
 
+        // 進捗・連絡メモの編集イベント
         const openMemoBtn = card.querySelector('.open-memo-btn');
         if (openMemoBtn) {
           openMemoBtn.addEventListener('click', () => {
             editingMemoTaskId = task.id;
+            editingAdminMemoTaskId = null;
             renderTasks();
             const textarea = listEl.querySelector('.student-memo-input');
             if (textarea) textarea.focus();
@@ -1736,6 +1790,42 @@
           });
         }
 
+        // 管理者からのメッセージ＆関連URLの編集イベント（管理モード専用）
+        const openAdminMemoBtn = card.querySelector('.open-admin-memo-btn');
+        if (openAdminMemoBtn) {
+          openAdminMemoBtn.addEventListener('click', () => {
+            editingAdminMemoTaskId = task.id;
+            editingMemoTaskId = null;
+            renderTasks();
+            const textarea = listEl.querySelector('.admin-memo-input');
+            if (textarea) textarea.focus();
+          });
+        }
+
+        const cancelAdminMemoBtn = card.querySelector('.cancel-admin-memo-btn');
+        if (cancelAdminMemoBtn) {
+          cancelAdminMemoBtn.addEventListener('click', () => {
+            editingAdminMemoTaskId = null;
+            renderTasks();
+          });
+        }
+
+        const saveAdminMemoBtn = card.querySelector('.save-admin-memo-btn');
+        if (saveAdminMemoBtn) {
+          saveAdminMemoBtn.addEventListener('click', () => {
+            const newAdminMemo = card.querySelector('.admin-memo-input').value.trim();
+            const newUrl = card.querySelector('.admin-url-input').value.trim();
+            editingAdminMemoTaskId = null;
+            tasksRef.child(task.id).update({
+              memo: newAdminMemo,
+              url: newUrl,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+              showNotice('管理者メッセージ・URLを保存しました。');
+            });
+          });
+        }
+
         listEl.appendChild(card);
       });
     }
@@ -1746,6 +1836,7 @@
     document.getElementById('toggle-settings-btn').addEventListener('click', () => {
       if (currentMode !== 'ADMIN') return;
       editingMemoTaskId = null;
+      editingAdminMemoTaskId = null;
       isEditingUnivMemo = false;
       document.getElementById('task-view').classList.add('hidden');
       document.getElementById('settings-view').classList.remove('hidden');
@@ -1983,7 +2074,6 @@
       if (inputs.length > 0) inputs[inputs.length - 1].focus();
     });
 
-    // preserveUnivSelection = true のときは、直前に選んでいた「タスク種別」と「対象の大学」をそのまま維持
     function resetTaskForm(preserveUnivSelection = false) {
       const prevType = document.getElementById('task-type').value;
       const prevSingleUniv = document.getElementById('task-univ-select').value;
@@ -2300,6 +2390,7 @@
     document.getElementById('logout-btn').addEventListener('click', () => {
       currentMode = null;
       editingMemoTaskId = null;
+      editingAdminMemoTaskId = null;
       isEditingUnivMemo = false;
       document.getElementById('app-screen').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
