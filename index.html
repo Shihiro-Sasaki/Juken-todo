@@ -761,7 +761,7 @@
     <input type="password" id="pin-input" class="pin-input" maxlength="4" inputmode="numeric" placeholder="0000">
     <div id="auth-error" class="error-msg"></div>
     <button id="login-btn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">ログイン</button>
-    <div class="version-label">v1.1</div>
+    <div class="version-label">v1.2</div>
   </div>
 
   <!-- メインアプリ画面 -->
@@ -1101,7 +1101,10 @@
         renderTasks();
         if (currentMode === 'ADMIN') {
           renderUnivManageList();
-          updateTaskUnivInputs();
+          // 現在の選択値を維持したまま大学選択肢を更新
+          const currentSingle = document.getElementById('task-univ-select').value;
+          const currentMulti = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+          updateTaskUnivInputs(currentSingle, currentMulti);
         }
       }
     });
@@ -1454,12 +1457,10 @@
         ? `${studentName}：${tabLabel}`
         : tabLabel;
 
-      // このタブに属する全タスク（①最初 → ②通常 → ③最後 ＋ order順）
       const allInTab = getStudentTasks(selectedStudent).filter(t => matchesUnivTab(t, selectedUnivTab));
       const completedCount = allInTab.filter(t => t.completed).length;
       statsEl.textContent = allInTab.length > 0 ? `完了 ${completedCount} / ${allInTab.length} 件` : '';
 
-      // 親タスク順番強制の判定（このタブ内の並び順で、最初の未完了タスクと最後の完了タスクを特定）
       const firstUndoneTask = allInTab.find(t => !t.completed) || null;
       const doneTasksInOrder = allInTab.filter(t => t.completed);
       const lastDoneTask = doneTasksInOrder.length > 0 ? doneTasksInOrder[doneTasksInOrder.length - 1] : null;
@@ -1496,7 +1497,6 @@
         const subtasks = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text) : [];
         const allSubDone = subtasks.length === 0 || subtasks.every(s => s.done);
 
-        // 親タスク順番強制
         const isOrderAllowed = !task.completed
           ? (firstUndoneTask && firstUndoneTask.id === task.id)
           : (lastDoneTask && lastDoneTask.id === task.id);
@@ -1551,7 +1551,6 @@
           }
         }
 
-        // 子チェックリストHTML（順番自由：ロック中以外はどの項目からでもチェック可能）
         let subtasksHtml = '';
         if (subtasks.length > 0) {
           const doneSubCount = subtasks.filter(s => s.done).length;
@@ -1590,7 +1589,6 @@
           ? `<a href="${escapeHtml(task.url.trim())}" target="_blank" rel="noopener noreferrer" class="task-url">🔗 関連リンクを開く</a>`
           : '';
 
-        // 管理モード専用：ワンタップ ロックON/OFF ボタン（全タスクに表示）
         let adminLockToggleHtml = '';
         if (currentMode === 'ADMIN') {
           if (isLocked) {
@@ -1638,7 +1636,6 @@
           </div>
         `;
 
-        // 管理モードワンタップ ロックON/OFF ボタンのイベント
         const toggleLockBtn = card.querySelector('.toggle-lock-btn');
         if (toggleLockBtn) {
           toggleLockBtn.addEventListener('click', () => {
@@ -1652,7 +1649,6 @@
           });
         }
 
-        // 親タスク完了チェック（順番強制バリデーション付き）
         card.querySelector('.task-checkbox').addEventListener('change', (e) => {
           if (isLocked) {
             e.target.checked = task.completed;
@@ -1679,7 +1675,6 @@
           });
         });
 
-        // 子チェックリスト個別チェック（順番自由：どの項目からでもチェック可能）
         card.querySelectorAll('.subtask-checkbox').forEach(chk => {
           chk.addEventListener('change', (e) => {
             if (isLocked) {
@@ -1755,7 +1750,7 @@
       document.getElementById('task-view').classList.add('hidden');
       document.getElementById('settings-view').classList.remove('hidden');
       populateStudentDropdowns();
-      resetTaskForm();
+      resetTaskForm(false);
       renderManageTaskList();
       renderUnivManageList();
       renderModeSettings();
@@ -1781,6 +1776,9 @@
     });
 
     function populateStudentDropdowns() {
+      const prevSingleUniv = document.getElementById('task-univ-select')?.value || '';
+      const prevMultiUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+
       const ids = ['task-target', 'manage-filter-student', 'univ-manage-student'];
       ids.forEach(id => {
         const el = document.getElementById(id);
@@ -1791,7 +1789,7 @@
         `).join('');
         if (prev && STUDENT_KEYS.includes(prev)) el.value = prev;
       });
-      updateTaskUnivInputs();
+      updateTaskUnivInputs(prevSingleUniv, prevMultiUnivs);
     }
 
     document.getElementById('univ-manage-student').addEventListener('change', renderUnivManageList);
@@ -1879,9 +1877,11 @@
     }
 
     // ==========================================
-    // 10. タスク登録・編集・並び替え・削除（表示位置グループ対応）
+    // 10. タスク登録・編集・並び替え・削除（大学選択状態の維持対応）
     // ==========================================
-    document.getElementById('task-target').addEventListener('change', updateTaskUnivInputs);
+    document.getElementById('task-target').addEventListener('change', () => {
+      updateTaskUnivInputs();
+    });
     document.getElementById('task-type').addEventListener('change', toggleTaskTypeUI);
 
     function toggleTaskTypeUI() {
@@ -1983,14 +1983,27 @@
       if (inputs.length > 0) inputs[inputs.length - 1].focus();
     });
 
-    function resetTaskForm() {
+    // preserveUnivSelection = true のときは、直前に選んでいた「タスク種別」と「対象の大学」をそのまま維持
+    function resetTaskForm(preserveUnivSelection = false) {
+      const prevType = document.getElementById('task-type').value;
+      const prevSingleUniv = document.getElementById('task-univ-select').value;
+      const prevMultiUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+
       document.getElementById('edit-task-id').value = '';
       document.getElementById('task-form-title').textContent = '新規タスクの登録';
       document.getElementById('save-task-btn').textContent = 'タスクを保存する';
       document.getElementById('cancel-edit-btn').classList.add('hidden');
-      document.getElementById('task-type').value = 'UNIVERSITY';
-      toggleTaskTypeUI();
-      updateTaskUnivInputs();
+
+      if (preserveUnivSelection) {
+        document.getElementById('task-type').value = prevType;
+        toggleTaskTypeUI();
+        updateTaskUnivInputs(prevSingleUniv, prevMultiUnivs);
+      } else {
+        document.getElementById('task-type').value = 'UNIVERSITY';
+        toggleTaskTypeUI();
+        updateTaskUnivInputs();
+      }
+
       document.getElementById('task-position').value = '2';
       document.getElementById('task-detail').value = '';
       document.getElementById('task-title').value = '';
@@ -2003,7 +2016,7 @@
       document.getElementById('task-memo').value = '';
     }
 
-    document.getElementById('cancel-edit-btn').addEventListener('click', resetTaskForm);
+    document.getElementById('cancel-edit-btn').addEventListener('click', () => resetTaskForm(true));
 
     document.getElementById('save-task-btn').addEventListener('click', () => {
       if (currentMode !== 'ADMIN') return;
@@ -2059,7 +2072,7 @@
 
       if (editId) {
         tasksRef.child(editId).update(payload).then(() => {
-          resetTaskForm();
+          resetTaskForm(true);
           showNotice('タスクを更新しました。');
         });
       } else {
@@ -2072,7 +2085,7 @@
 
         tasksRef.push(payload).then(() => {
           document.getElementById('manage-filter-student').value = target;
-          resetTaskForm();
+          resetTaskForm(true);
           showNotice('新しいタスクを登録しました。');
         });
       }
@@ -2185,7 +2198,7 @@
             }
             tasksRef.child(task.id).remove().then(() => {
               if (document.getElementById('edit-task-id').value === task.id) {
-                resetTaskForm();
+                resetTaskForm(true);
               }
               showNotice('タスクを削除しました。');
             });
