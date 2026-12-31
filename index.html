@@ -388,6 +388,7 @@
     .badge-common { background: var(--common-bg); color: var(--common-text); }
     .badge-univ { background: #e0e7ff; color: #3730a3; }
     .badge-detail { background: #f1f5f9; color: #475569; }
+    .badge-pos { background: #f3e8ff; color: #6b21a8; border: 1px solid #e9d5ff; }
     .badge-subtask { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
     .badge-locked { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
     .badge-order-wait { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
@@ -689,6 +690,20 @@
     .checkbox-pill input { width: 16px; height: 16px; accent-color: var(--primary); }
 
     /* 管理画面のタスク並び替え・一覧リスト */
+    .manage-group-header {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 6px 12px;
+      border-radius: 8px;
+      margin: 14px 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .manage-group-header:first-child { margin-top: 0; }
+
     .manage-task-item {
       display: flex;
       justify-content: space-between;
@@ -746,7 +761,7 @@
     <input type="password" id="pin-input" class="pin-input" maxlength="4" inputmode="numeric" placeholder="0000">
     <div id="auth-error" class="error-msg"></div>
     <button id="login-btn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">ログイン</button>
-    <div class="version-label">v1.0</div>
+    <div class="version-label">v1.1</div>
   </div>
 
   <!-- メインアプリ画面 -->
@@ -822,7 +837,7 @@
       <div id="subview-tasks">
         <section class="settings-section">
           <h3 id="task-form-title">新規タスクの登録</h3>
-          <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）を選んで登録します。下の「登録済みタスク」の順番通りに上から完了させる仕組みになります。</p>
+          <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）と「表示位置（最初・通常・最後）」を選んで登録します。</p>
           <input type="hidden" id="edit-task-id">
 
           <div class="form-grid">
@@ -853,19 +868,30 @@
               <span class="form-hint">※チェックを入れたすべての大学タブに表示され、どれか1つで完了チェックを入れると全大学で完了になります。</span>
             </div>
 
+            <!-- 表示位置グループ（①最初 / ②通常 / ③最後） -->
             <div class="form-row">
-              <label>4. 学部・入試方式などの補足（任意）</label>
+              <label>4. 表示位置（順番のグループ固定）</label>
+              <select id="task-position">
+                <option value="1">① 最初（事前準備：UCARO登録・マイページ作成など常に一番上）</option>
+                <option value="2" selected>② 通常（出願手続き：Web出願・振込・書類作成など真ん中）</option>
+                <option value="3">③ 最後（締め・郵送：書類郵送まとめなど後からタスクが増えても常に一番下）</option>
+              </select>
+              <span class="form-hint">※「③ 最後」にしておくと、後から別のタスクを追加しても常に全大学の一番下に固定されます。</span>
+            </div>
+
+            <div class="form-row">
+              <label>5. 学部・入試方式などの補足（任意）</label>
               <input type="text" id="task-detail" placeholder="例：経済学部 一般選抜、全学部統一入試など">
             </div>
 
             <div class="form-row">
-              <label>5. タスク内容（必須）</label>
+              <label>6. タスク内容（必須）</label>
               <input type="text" id="task-title" placeholder="例：Web出願・書類郵送セット、UCAROアカウント作成など">
             </div>
 
             <!-- 子チェックリスト作成エリア -->
             <div class="form-row">
-              <label>6. 子チェックリスト（任意・複数項目を追加可能・順番自由）</label>
+              <label>7. 子チェックリスト（任意・複数項目を追加可能・順番自由）</label>
               <div class="subtask-editor-box">
                 <div id="subtask-editor-list" class="subtask-editor-list"></div>
                 <button type="button" id="add-subtask-field-btn" class="btn-outline btn-xs">＋ 子項目を追加する</button>
@@ -875,7 +901,7 @@
 
             <!-- ロックON/OFFスイッチ -->
             <div class="form-row">
-              <label>7. タスクのロック設定</label>
+              <label>8. タスクのロック設定</label>
               <label class="toggle-pill" style="width: fit-content; padding: 10px 14px;">
                 <input type="checkbox" id="task-locked-chk">
                 <span>🔒 最初はロック状態にする（親・子チェック不可）</span>
@@ -885,7 +911,7 @@
 
             <div class="form-row-2col">
               <div class="form-row">
-                <label>8. 期限日（任意）</label>
+                <label>9. 期限日（任意）</label>
                 <input type="date" id="task-deadline">
               </div>
               <div class="form-row">
@@ -901,12 +927,12 @@
             </div>
 
             <div class="form-row">
-              <label>9. 関連URL（任意・空欄なら閲覧時に非表示）</label>
+              <label>10. 関連URL（任意・空欄なら閲覧時に非表示）</label>
               <input type="url" id="task-url" placeholder="https://...">
             </div>
 
             <div class="form-row">
-              <label>10. 管理者からのメモ・注意事項（任意・空欄なら閲覧時に非表示）</label>
+              <label>11. 管理者からのメモ・注意事項（任意・空欄なら閲覧時に非表示）</label>
               <textarea id="task-memo" placeholder="例：簡易書留で郵送すること、証明写真データが必要"></textarea>
             </div>
 
@@ -920,7 +946,7 @@
         <!-- 登録済みタスクの並び替え・編集・削除 -->
         <section class="settings-section">
           <h3>登録済みタスクの並び替え・編集・削除</h3>
-          <p class="section-desc">▲▼ボタンで表示順を自由に入れ替えられます。ここで並べた上から順番にタスクを完了していく流れになります。</p>
+          <p class="section-desc">「① 最初 → ② 通常 → ③ 最後」のグループ順で自動整列します。同じグループ内では▲▼ボタンで表示順を入れ替えられます。</p>
 
           <div class="form-row" style="margin-bottom: 14px;">
             <label>表示する対象者で絞り込み</label>
@@ -1002,6 +1028,12 @@
       B: 'B',
       C: 'C',
       D: 'D'
+    };
+
+    const POSITION_LABELS = {
+      1: '① 最初（事前準備）',
+      2: '② 通常（出願手続き）',
+      3: '③ 最後（締め・郵送）'
     };
 
     const DEFAULT_MODES = {
@@ -1212,15 +1244,27 @@
       });
     }
 
+    // 表示位置グループ（1:最初 -> 2:通常 -> 3:最後）を最優先し、グループ内はorder順でソート
+    function getTaskPosition(task) {
+      const p = Number(task.position);
+      return (p === 1 || p === 2 || p === 3) ? p : 2;
+    }
+
+    function compareTasksByCustomOrder(a, b) {
+      const posA = getTaskPosition(a);
+      const posB = getTaskPosition(b);
+      if (posA !== posB) return posA - posB;
+
+      const orderA = typeof a.order === 'number' ? a.order : (a.createdAt || 0);
+      const orderB = typeof b.order === 'number' ? b.order : (b.createdAt || 0);
+      return orderA - orderB;
+    }
+
     function getStudentTasks(studentKey) {
       return Object.entries(tasksData)
         .map(([id, item]) => ({ id, ...item }))
         .filter(t => t.target === studentKey)
-        .sort((a, b) => {
-          const orderA = typeof a.order === 'number' ? a.order : (a.createdAt || 0);
-          const orderB = typeof b.order === 'number' ? b.order : (b.createdAt || 0);
-          return orderA - orderB;
-        });
+        .sort(compareTasksByCustomOrder);
     }
 
     function matchesUnivTab(task, univTab) {
@@ -1410,12 +1454,12 @@
         ? `${studentName}：${tabLabel}`
         : tabLabel;
 
-      // このタブに属する全タスク（設定順）
+      // このタブに属する全タスク（①最初 → ②通常 → ③最後 ＋ order順）
       const allInTab = getStudentTasks(selectedStudent).filter(t => matchesUnivTab(t, selectedUnivTab));
       const completedCount = allInTab.filter(t => t.completed).length;
       statsEl.textContent = allInTab.length > 0 ? `完了 ${completedCount} / ${allInTab.length} 件` : '';
 
-      // 親タスク順番強制の判定（このタブ内の設定順で、最初の未完了タスクと最後の完了タスクを特定）
+      // 親タスク順番強制の判定（このタブ内の並び順で、最初の未完了タスクと最後の完了タスクを特定）
       const firstUndoneTask = allInTab.find(t => !t.completed) || null;
       const doneTasksInOrder = allInTab.filter(t => t.completed);
       const lastDoneTask = doneTasksInOrder.length > 0 ? doneTasksInOrder[doneTasksInOrder.length - 1] : null;
@@ -1435,9 +1479,7 @@
           const dB = b.deadline || '9999-12-31';
           if (dA !== dB) return dA.localeCompare(dB);
         }
-        const orderA = typeof a.order === 'number' ? a.order : (a.createdAt || 0);
-        const orderB = typeof b.order === 'number' ? b.order : (b.createdAt || 0);
-        return orderA - orderB;
+        return compareTasksByCustomOrder(a, b);
       };
 
       const incompleteTasks = visibleTasks.filter(t => !t.completed).sort(sortFn);
@@ -1449,13 +1491,12 @@
         const isCommon = task.type === 'COMMON';
         const isEditingThisMemo = (editingMemoTaskId === task.id);
         const isLocked = Boolean(task.locked);
+        const pos = getTaskPosition(task);
         const deadlineInfo = getDeadlineInfo(task.deadline, task.completed);
         const subtasks = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text) : [];
         const allSubDone = subtasks.length === 0 || subtasks.every(s => s.done);
 
-        // 親タスク順番強制：
-        // 未完了なら「このタブの設定順で最初の未完了タスク」のみチェック可能
-        // 完了済なら「このタブの設定順で最後に完了したタスク」のみ未完了に戻せる
+        // 親タスク順番強制
         const isOrderAllowed = !task.completed
           ? (firstUndoneTask && firstUndoneTask.id === task.id)
           : (lastDoneTask && lastDoneTask.id === task.id);
@@ -1482,6 +1523,10 @@
 
         const detailBadgeHtml = (task.detail && task.detail.trim() !== '')
           ? `<span class="badge badge-detail">${escapeHtml(task.detail.trim())}</span>`
+          : '';
+
+        const posBadgeHtml = pos !== 2
+          ? `<span class="badge badge-pos">${pos === 1 ? '⬆️ 最初' : '⬇️ 最後'}</span>`
           : '';
 
         const lockBadgeHtml = isLocked
@@ -1574,6 +1619,7 @@
             <div class="task-badges">
               ${typeBadgeHtml}
               ${detailBadgeHtml}
+              ${posBadgeHtml}
               ${lockBadgeHtml}
               ${orderWaitBadgeHtml}
               ${subtaskBadgeHtml}
@@ -1651,12 +1697,10 @@
               updatedAt: firebase.database.ServerValue.TIMESTAMP
             };
 
-            // 子項目がすべて完了したとき、この親タスクが順番通り（最初の未完了）であれば親も自動完了
             if (allNowDone && !task.completed && firstUndoneTask && firstUndoneTask.id === task.id) {
               updates.completed = true;
               showNotice('すべての手順が完了したため、タスクを完了にしました！');
             } else if (!allNowDone && task.completed) {
-              // 親タスクが完了していた場合で、最後の完了タスクなら親も未完了に戻す
               if (lastDoneTask && lastDoneTask.id === task.id) {
                 updates.completed = false;
               }
@@ -1835,7 +1879,7 @@
     }
 
     // ==========================================
-    // 10. タスク登録・編集・並び替え・削除（ロックON/OFF・子チェックリスト編集含む）
+    // 10. タスク登録・編集・並び替え・削除（表示位置グループ対応）
     // ==========================================
     document.getElementById('task-target').addEventListener('change', updateTaskUnivInputs);
     document.getElementById('task-type').addEventListener('change', toggleTaskTypeUI);
@@ -1947,6 +1991,7 @@
       document.getElementById('task-type').value = 'UNIVERSITY';
       toggleTaskTypeUI();
       updateTaskUnivInputs();
+      document.getElementById('task-position').value = '2';
       document.getElementById('task-detail').value = '';
       document.getElementById('task-title').value = '';
       formSubtasks = [];
@@ -1969,6 +2014,7 @@
       const type = document.getElementById('task-type').value;
       const university = document.getElementById('task-univ-select').value;
       const commonUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+      const position = Number(document.getElementById('task-position').value) || 2;
       const detail = document.getElementById('task-detail').value.trim();
       const title = document.getElementById('task-title').value.trim();
       const locked = document.getElementById('task-locked-chk').checked;
@@ -1999,6 +2045,7 @@
         type,
         university: type === 'UNIVERSITY' ? university : '',
         commonUnivs: type === 'COMMON' ? commonUnivs : [],
+        position,
         detail,
         title,
         subtasks: cleanSubtasks,
@@ -2016,8 +2063,8 @@
           showNotice('タスクを更新しました。');
         });
       } else {
-        const existing = getStudentTasks(target);
-        const maxOrder = existing.reduce((max, t, idx) => Math.max(max, typeof t.order === 'number' ? t.order : idx), -1);
+        const sameGroupTasks = getStudentTasks(target).filter(t => getTaskPosition(t) === position);
+        const maxOrder = sameGroupTasks.reduce((max, t, idx) => Math.max(max, typeof t.order === 'number' ? t.order : idx), -1);
         payload.order = maxOrder + 1;
         payload.completed = false;
         payload.studentMemo = '';
@@ -2038,106 +2085,120 @@
       const filterStudent = document.getElementById('manage-filter-student').value || 'B';
       if (!container) return;
 
-      const tasks = getStudentTasks(filterStudent);
+      const allTasks = getStudentTasks(filterStudent);
 
-      if (tasks.length === 0) {
+      if (allTasks.length === 0) {
         container.innerHTML = '<div class="empty-state" style="padding: 20px;">この対象者の登録済みタスクはありません。</div>';
         return;
       }
 
       container.innerHTML = '';
-      tasks.forEach((task, index) => {
-        const row = document.createElement('div');
-        row.className = 'manage-task-item';
+      let globalIdx = 0;
 
-        const tagText = task.type === 'COMMON'
-          ? `🔗 共通 (${(task.commonUnivs || []).join(', ')})`
-          : `🏫 ${task.university || '大学未指定'}`;
+      [1, 2, 3].forEach((posNum) => {
+        const groupTasks = allTasks.filter(t => getTaskPosition(t) === posNum);
+        if (groupTasks.length === 0) return;
 
-        const subCount = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text).length : 0;
-        const subBadge = subCount > 0 ? ` / ☑️子項目${subCount}件` : '';
-        const lockBadge = task.locked ? ' / 🔒ロック中' : '';
+        const header = document.createElement('div');
+        header.className = 'manage-group-header';
+        header.innerHTML = `<span>${POSITION_LABELS[posNum]}</span><span>${groupTasks.length}件</span>`;
+        container.appendChild(header);
 
-        const deadlineBadge = task.deadline
-          ? ` / 期限:${task.deadline}${task.deadlineType ? `(${task.deadlineType})` : ''}`
-          : '';
+        groupTasks.forEach((task, indexInGroup) => {
+          globalIdx++;
+          const row = document.createElement('div');
+          row.className = 'manage-task-item';
 
-        row.innerHTML = `
-          <div class="order-controls">
-            <button type="button" class="order-btn move-up" ${index === 0 ? 'disabled' : ''} title="上へ移動">▲</button>
-            <button type="button" class="order-btn move-down" ${index === tasks.length - 1 ? 'disabled' : ''} title="下へ移動">▼</button>
-          </div>
-          <div style="flex: 1; min-width: 0;">
-            <div style="font-size: 0.76rem; color: var(--muted); font-weight: 700;">
-              ${index + 1}. ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(lockBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
+          const tagText = task.type === 'COMMON'
+            ? `🔗 共通 (${(task.commonUnivs || []).join(', ')})`
+            : `🏫 ${task.university || '大学未指定'}`;
+
+          const subCount = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text).length : 0;
+          const subBadge = subCount > 0 ? ` / ☑️子項目${subCount}件` : '';
+          const lockBadge = task.locked ? ' / 🔒ロック中' : '';
+
+          const deadlineBadge = task.deadline
+            ? ` / 期限:${task.deadline}${task.deadlineType ? `(${task.deadlineType})` : ''}`
+            : '';
+
+          row.innerHTML = `
+            <div class="order-controls">
+              <button type="button" class="order-btn move-up" ${indexInGroup === 0 ? 'disabled' : ''} title="グループ内で上へ移動">▲</button>
+              <button type="button" class="order-btn move-down" ${indexInGroup === groupTasks.length - 1 ? 'disabled' : ''} title="グループ内で下へ移動">▼</button>
             </div>
-            <div style="font-size: 0.92rem; font-weight: 700; word-break: break-word;">${escapeHtml(task.title)}</div>
-          </div>
-          <div style="display: flex; gap: 6px; flex-shrink: 0;">
-            <button type="button" class="btn-outline btn-xs edit-btn">編集</button>
-            <button type="button" class="btn-danger btn-xs delete-btn">削除</button>
-          </div>
-        `;
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 0.76rem; color: var(--muted); font-weight: 700;">
+                ${globalIdx}. ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(lockBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
+              </div>
+              <div style="font-size: 0.92rem; font-weight: 700; word-break: break-word;">${escapeHtml(task.title)}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-shrink: 0;">
+              <button type="button" class="btn-outline btn-xs edit-btn">編集</button>
+              <button type="button" class="btn-danger btn-xs delete-btn">削除</button>
+            </div>
+          `;
 
-        row.querySelector('.move-up').onclick = () => swapTaskOrder(tasks, index, index - 1);
-        row.querySelector('.move-down').onclick = () => swapTaskOrder(tasks, index, index + 1);
+          row.querySelector('.move-up').onclick = () => swapTaskOrder(groupTasks, indexInGroup, indexInGroup - 1);
+          row.querySelector('.move-down').onclick = () => swapTaskOrder(groupTasks, indexInGroup, indexInGroup + 1);
 
-        row.querySelector('.edit-btn').onclick = () => {
-          document.getElementById('edit-task-id').value = task.id;
-          document.getElementById('task-form-title').textContent = 'タスクの編集';
-          document.getElementById('save-task-btn').textContent = '変更を保存する';
-          document.getElementById('cancel-edit-btn').classList.remove('hidden');
+          row.querySelector('.edit-btn').onclick = () => {
+            document.getElementById('edit-task-id').value = task.id;
+            document.getElementById('task-form-title').textContent = 'タスクの編集';
+            document.getElementById('save-task-btn').textContent = '変更を保存する';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
 
-          document.getElementById('task-target').value = task.target || 'B';
-          document.getElementById('task-type').value = task.type || 'UNIVERSITY';
-          toggleTaskTypeUI();
-          updateTaskUnivInputs(task.university || '', task.commonUnivs || []);
+            document.getElementById('task-target').value = task.target || 'B';
+            document.getElementById('task-type').value = task.type || 'UNIVERSITY';
+            toggleTaskTypeUI();
+            updateTaskUnivInputs(task.university || '', task.commonUnivs || []);
 
-          document.getElementById('task-detail').value = task.detail || '';
-          document.getElementById('task-title').value = task.title || '';
+            document.getElementById('task-position').value = String(getTaskPosition(task));
+            document.getElementById('task-detail').value = task.detail || '';
+            document.getElementById('task-title').value = task.title || '';
 
-          formSubtasks = Array.isArray(task.subtasks)
-            ? task.subtasks.filter(s => s && s.text).map(s => ({ text: s.text, done: Boolean(s.done) }))
-            : [];
-          renderSubtaskEditor();
+            formSubtasks = Array.isArray(task.subtasks)
+              ? task.subtasks.filter(s => s && s.text).map(s => ({ text: s.text, done: Boolean(s.done) }))
+              : [];
+            renderSubtaskEditor();
 
-          document.getElementById('task-locked-chk').checked = Boolean(task.locked);
-          document.getElementById('task-deadline').value = task.deadline || '';
-          document.getElementById('task-deadline-type').value = task.deadlineType || '';
-          document.getElementById('task-url').value = task.url || '';
-          document.getElementById('task-memo').value = task.memo || '';
+            document.getElementById('task-locked-chk').checked = Boolean(task.locked);
+            document.getElementById('task-deadline').value = task.deadline || '';
+            document.getElementById('task-deadline-type').value = task.deadlineType || '';
+            document.getElementById('task-url').value = task.url || '';
+            document.getElementById('task-memo').value = task.memo || '';
 
-          document.getElementById('settings-view').scrollIntoView({ behavior: 'smooth' });
-        };
+            document.getElementById('settings-view').scrollIntoView({ behavior: 'smooth' });
+          };
 
-        const delBtn = row.querySelector('.delete-btn');
-        delBtn.onclick = () => {
-          if (delBtn.dataset.confirm !== 'true') {
-            delBtn.dataset.confirm = 'true';
-            delBtn.textContent = '本当に削除？';
-            setTimeout(() => {
-              if (delBtn) {
-                delBtn.dataset.confirm = 'false';
-                delBtn.textContent = '削除';
-              }
-            }, 3000);
-            return;
-          }
-          tasksRef.child(task.id).remove().then(() => {
-            if (document.getElementById('edit-task-id').value === task.id) {
-              resetTaskForm();
+          const delBtn = row.querySelector('.delete-btn');
+          delBtn.onclick = () => {
+            if (delBtn.dataset.confirm !== 'true') {
+              delBtn.dataset.confirm = 'true';
+              delBtn.textContent = '本当に削除？';
+              setTimeout(() => {
+                if (delBtn) {
+                  delBtn.dataset.confirm = 'false';
+                  delBtn.textContent = '削除';
+                }
+              }, 3000);
+              return;
             }
-            showNotice('タスクを削除しました。');
-          });
-        };
+            tasksRef.child(task.id).remove().then(() => {
+              if (document.getElementById('edit-task-id').value === task.id) {
+                resetTaskForm();
+              }
+              showNotice('タスクを削除しました。');
+            });
+          };
 
-        container.appendChild(row);
+          container.appendChild(row);
+        });
       });
     }
 
-    function swapTaskOrder(tasks, idxA, idxB) {
-      if (idxB < 0 || idxB >= tasks.length) return;
-      const reordered = [...tasks];
+    function swapTaskOrder(groupTasks, idxA, idxB) {
+      if (idxB < 0 || idxB >= groupTasks.length) return;
+      const reordered = [...groupTasks];
       const temp = reordered[idxA];
       reordered[idxA] = reordered[idxB];
       reordered[idxB] = temp;
