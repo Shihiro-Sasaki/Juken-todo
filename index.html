@@ -219,13 +219,20 @@
     }
     .univ-tab.active .tab-count { background: rgba(255,255,255,0.25); color: #fff; }
 
-    /* 大学専用メモエリア（大学タブ選択時のみ表示） */
+    /* 大学専用メモ・人ごとメモエリア */
     .univ-memo-section {
       margin-bottom: 14px;
     }
     .univ-memo-card {
       background: #fffbeb;
       border: 1px solid #fde68a;
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+    }
+    .person-memo-card {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
       border-radius: 12px;
       padding: 12px 14px;
       box-shadow: 0 1px 2px rgba(0,0,0,0.02);
@@ -244,9 +251,24 @@
       align-items: center;
       gap: 4px;
     }
+    .person-memo-title {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #0369a1;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
     .univ-memo-content {
       font-size: 0.9rem;
       color: #451a03;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.55;
+    }
+    .person-memo-content {
+      font-size: 0.9rem;
+      color: #0c4a6e;
       white-space: pre-wrap;
       word-break: break-word;
       line-height: 1.55;
@@ -824,7 +846,7 @@
     <input type="password" id="pin-input" class="pin-input" maxlength="4" inputmode="numeric" placeholder="0000">
     <div id="auth-error" class="error-msg"></div>
     <button id="login-btn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">ログイン</button>
-    <div class="version-label">v1.4.1</div>
+    <div class="version-label">v1.5.0</div>
   </div>
 
   <!-- メインアプリ画面 -->
@@ -856,6 +878,9 @@
           <div id="univ-tabs" class="univ-tabs"></div>
         </div>
       </div>
+
+      <!-- 人ごとの専用メモ（常時表示） -->
+      <div id="student-memo-section" class="univ-memo-section hidden"></div>
 
       <!-- 大学ごとの専用メモ（大学タブ選択時のみ表示・「すべて」タブ時は非表示） -->
       <div id="univ-memo-section" class="univ-memo-section hidden"></div>
@@ -1123,6 +1148,7 @@
 
     let modesData = JSON.parse(JSON.stringify(DEFAULT_MODES));
     let univsData = { B: [], C: [], D: [] };
+    let studentMemosData = { B: '', C: '', D: '' };
     let univMemosData = { B: {}, C: {}, D: {} };
     let tasksData = {};
 
@@ -1134,6 +1160,7 @@
     let hideCompleted = false;       // 未完了のみ表示フラグ
     let editingMemoTaskId = null;    // 現在「進捗・連絡メモ」編集中のタスクID
     let editingAdminMemoTaskId = null; // 現在「管理者からのメッセージ＆関連URL」編集中のタスクID
+    let isEditingStudentMemo = false;// 現在人ごとメモ編集中かどうか
     let isEditingUnivMemo = false;   // 現在大学メモ編集中かどうか
     let isQuickModalOpen = false;    // タスク一覧画面のクイックモーダル表示フラグ
     let formSubtasks = [];           // 設定フォームで編集中の子チェックリスト [{ text, done }]
@@ -1143,6 +1170,7 @@
     // ==========================================
     const modesRef = db.ref('juken_support/modes');
     const univsRef = db.ref('juken_support/universities');
+    const studentMemosRef = db.ref('juken_support/student_memos');
     const univMemosRef = db.ref('juken_support/university_memos');
     const tasksRef = db.ref('juken_support/tasks');
 
@@ -1156,6 +1184,7 @@
       renderModeSelectGrid();
       if (currentMode) {
         updateHeaderAndNav();
+        renderStudentMemoSection();
         renderTasks();
         if (currentMode === 'ADMIN') {
           populateStudentDropdowns();
@@ -1187,6 +1216,18 @@
       }
     });
 
+    studentMemosRef.on('value', (snapshot) => {
+      const val = snapshot.val() || {};
+      studentMemosData = {
+        B: val.B || '',
+        C: val.C || '',
+        D: val.D || ''
+      };
+      if (currentMode) {
+        renderStudentMemoSection();
+      }
+    });
+
     univMemosRef.on('value', (snapshot) => {
       const val = snapshot.val() || {};
       univMemosData = {
@@ -1203,6 +1244,7 @@
       tasksData = snapshot.val() || {};
       if (currentMode) {
         renderUnivTabs();
+        renderUnivMemoSection();
         renderTasks();
         if (currentMode === 'ADMIN') {
           renderManageTaskList();
@@ -1260,6 +1302,7 @@
       currentMode = selectedLoginMode;
       editingMemoTaskId = null;
       editingAdminMemoTaskId = null;
+      isEditingStudentMemo = false;
       isEditingUnivMemo = false;
       closeQuickTaskModal();
 
@@ -1268,7 +1311,7 @@
       } else {
         selectedStudent = 'B';
       }
-      selectedUnivTab = 'ALL';
+      selectedUnivTab = currentMode === 'ADMIN' ? 'ALL' : '';
 
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-screen').classList.remove('hidden');
@@ -1276,6 +1319,7 @@
       document.getElementById('task-view').classList.remove('hidden');
 
       updateHeaderAndNav();
+      renderStudentMemoSection();
       renderUnivMemoSection();
       renderTasks();
     }
@@ -1319,12 +1363,14 @@
       container.querySelectorAll('.student-tab').forEach(btn => {
         btn.onclick = () => {
           selectedStudent = btn.dataset.student;
-          selectedUnivTab = 'ALL';
+          selectedUnivTab = currentMode === 'ADMIN' ? 'ALL' : '';
           editingMemoTaskId = null;
           editingAdminMemoTaskId = null;
+          isEditingStudentMemo = false;
           isEditingUnivMemo = false;
           renderStudentTabs();
           renderUnivTabs();
+          renderStudentMemoSection();
           renderUnivMemoSection();
           renderTasks();
         };
@@ -1355,6 +1401,7 @@
     }
 
     function matchesUnivTab(task, univTab) {
+      if (!univTab) return false;
       if (univTab === 'ALL') return true;
       if (task.type === 'COMMON') {
         const list = Array.isArray(task.commonUnivs) ? task.commonUnivs : [];
@@ -1379,11 +1426,22 @@
       });
 
       const allUnivs = Array.from(univSet);
-      if (selectedUnivTab !== 'ALL' && !allUnivs.includes(selectedUnivTab)) {
-        selectedUnivTab = 'ALL';
+      const isAdmin = currentMode === 'ADMIN';
+
+      if (isAdmin) {
+        if (selectedUnivTab !== 'ALL' && !allUnivs.includes(selectedUnivTab)) {
+          selectedUnivTab = 'ALL';
+        }
+      } else {
+        if (!selectedUnivTab || selectedUnivTab === 'ALL' || !allUnivs.includes(selectedUnivTab)) {
+          selectedUnivTab = allUnivs.length > 0 ? allUnivs[0] : '';
+        }
       }
 
-      const tabs = [{ key: 'ALL', label: 'すべて' }, ...allUnivs.map(u => ({ key: u, label: u }))];
+      const tabs = [
+        ...(isAdmin ? [{ key: 'ALL', label: 'すべて' }] : []),
+        ...allUnivs.map(u => ({ key: u, label: u }))
+      ];
 
       container.innerHTML = tabs.map(tab => {
         const count = studentTasks.filter(t => matchesUnivTab(t, tab.key) && !t.completed).length;
@@ -1408,13 +1466,87 @@
     }
 
     // ==========================================
-    // 6. 大学ごとの専用メモ描画・保存
+    // 6. 人ごとの専用メモ & 大学ごとの専用メモ描画・保存
     // ==========================================
+    function renderStudentMemoSection() {
+      const section = document.getElementById('student-memo-section');
+      if (!section) return;
+
+      if (!currentMode || !selectedStudent) {
+        section.classList.add('hidden');
+        section.innerHTML = '';
+        return;
+      }
+
+      section.classList.remove('hidden');
+      const studentName = modesData[selectedStudent]?.name || selectedStudent;
+      const currentMemo = (studentMemosData[selectedStudent] || '').trim();
+
+      if (isEditingStudentMemo) {
+        section.innerHTML = `
+          <div class="univ-memo-editor">
+            <label style="display:block;font-size:0.8rem;font-weight:800;color:var(--text);margin-bottom:6px;">
+              👤 ${escapeHtml(studentName)} の共通メモ（全員でリアルタイム共有）
+            </label>
+            <textarea id="student-general-memo-textarea" placeholder="例：UCARO ID・パスワード、共通テスト受験番号、調査書発行状況、全体の連絡事項など">${escapeHtml(currentMemo)}</textarea>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" id="cancel-student-general-memo-btn" class="btn-outline btn-xs">キャンセル</button>
+              <button type="button" id="save-student-general-memo-btn" class="btn-primary btn-xs">メモを保存</button>
+            </div>
+          </div>
+        `;
+
+        const textarea = document.getElementById('student-general-memo-textarea');
+        if (textarea) textarea.focus();
+
+        document.getElementById('cancel-student-general-memo-btn').onclick = () => {
+          isEditingStudentMemo = false;
+          renderStudentMemoSection();
+        };
+
+        document.getElementById('save-student-general-memo-btn').onclick = () => {
+          const nextText = document.getElementById('student-general-memo-textarea').value.trim();
+          isEditingStudentMemo = false;
+          studentMemosRef.child(selectedStudent).set(nextText || null).then(() => {
+            showNotice(nextText ? `${studentName}のメモを保存しました。` : `${studentName}のメモを削除しました。`);
+          });
+        };
+        return;
+      }
+
+      if (!currentMemo) {
+        section.innerHTML = `
+          <button type="button" id="open-student-general-memo-btn" class="btn-outline btn-sm" style="width:100%;justify-content:center;border-style:dashed;color:var(--muted);">
+            👤 ${escapeHtml(studentName)} の共通メモを追加
+          </button>
+        `;
+        document.getElementById('open-student-general-memo-btn').onclick = () => {
+          isEditingStudentMemo = true;
+          renderStudentMemoSection();
+        };
+        return;
+      }
+
+      section.innerHTML = `
+        <div class="person-memo-card">
+          <div class="univ-memo-header">
+            <span class="person-memo-title">👤 ${escapeHtml(studentName)} 共通メモ</span>
+            <button type="button" id="edit-student-general-memo-btn" class="btn-outline btn-xs">✏️ 編集</button>
+          </div>
+          <div class="person-memo-content">${escapeHtml(currentMemo)}</div>
+        </div>
+      `;
+      document.getElementById('edit-student-general-memo-btn').onclick = () => {
+        isEditingStudentMemo = true;
+        renderStudentMemoSection();
+      };
+    }
+
     function renderUnivMemoSection() {
       const section = document.getElementById('univ-memo-section');
       if (!section) return;
 
-      if (!currentMode || selectedUnivTab === 'ALL') {
+      if (!currentMode || !selectedUnivTab || selectedUnivTab === 'ALL') {
         section.classList.add('hidden');
         section.innerHTML = '';
         return;
@@ -1537,7 +1669,9 @@
       if (!listEl || !currentMode) return;
 
       const studentName = modesData[selectedStudent]?.name || selectedStudent;
-      const tabLabel = selectedUnivTab === 'ALL' ? 'すべてのタスク' : `${selectedUnivTab} のタスク`;
+      const tabLabel = selectedUnivTab === 'ALL'
+        ? 'すべてのタスク'
+        : (selectedUnivTab ? `${selectedUnivTab} のタスク` : '大学未登録');
       titleEl.textContent = (currentMode === 'ADMIN' || currentMode === 'A')
         ? `${studentName}：${tabLabel}`
         : tabLabel;
@@ -2005,6 +2139,7 @@
       if (currentMode !== 'ADMIN') return;
       editingMemoTaskId = null;
       editingAdminMemoTaskId = null;
+      isEditingStudentMemo = false;
       isEditingUnivMemo = false;
       closeQuickTaskModal();
       document.getElementById('task-view').classList.add('hidden');
@@ -2021,6 +2156,7 @@
       document.getElementById('settings-view').classList.add('hidden');
       document.getElementById('task-view').classList.remove('hidden');
       renderUnivTabs();
+      renderStudentMemoSection();
       renderUnivMemoSection();
       renderTasks();
     });
@@ -2575,6 +2711,7 @@
       currentMode = null;
       editingMemoTaskId = null;
       editingAdminMemoTaskId = null;
+      isEditingStudentMemo = false;
       isEditingUnivMemo = false;
       closeQuickTaskModal();
       document.getElementById('app-screen').classList.add('hidden');
