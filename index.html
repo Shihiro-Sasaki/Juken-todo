@@ -369,23 +369,12 @@
       opacity: 0.4;
     }
     .task-body { flex: 1; min-width: 0; }
-    .task-top-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
     .task-badges {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       align-items: center;
-    }
-    .task-admin-actions {
-      display: flex;
-      gap: 4px;
-      flex-shrink: 0;
+      margin-bottom: 8px;
     }
     .badge {
       font-size: 0.75rem;
@@ -529,6 +518,11 @@
       gap: 8px;
       margin-top: 10px;
     }
+    .task-admin-inline-actions {
+      display: inline-flex;
+      gap: 6px;
+      margin-left: auto;
+    }
     .task-url {
       display: inline-flex;
       align-items: center;
@@ -566,7 +560,7 @@
       margin-bottom: 8px;
     }
 
-    /* クイック追加・編集モーダル（管理モード用） */
+    /* クイック追加・編集モーダル（管理モード専用） */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -575,27 +569,38 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
     }
     .modal-card {
       background: var(--card);
       width: 100%;
-      max-width: 620px;
+      max-width: 720px;
       max-height: 90vh;
       overflow-y: auto;
       border-radius: 16px;
-      padding: 20px;
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
     }
-    .modal-header {
+    .modal-card .settings-section {
+      margin-bottom: 0;
+      border: none;
+      box-shadow: none;
+    }
+    .modal-top-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-bottom: 12px;
-      margin-bottom: 16px;
+      padding: 14px 20px;
+      background: #f8fafc;
       border-bottom: 1px solid var(--border-light);
+      position: sticky;
+      top: 0;
+      z-index: 10;
     }
-    .modal-header h3 { font-size: 1.1rem; font-weight: 800; }
+    .modal-top-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
 
     /* ==========================================
        設定モード（管理モード専用）
@@ -819,7 +824,7 @@
     <input type="password" id="pin-input" class="pin-input" maxlength="4" inputmode="numeric" placeholder="0000">
     <div id="auth-error" class="error-msg"></div>
     <button id="login-btn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">ログイン</button>
-    <div class="version-label">v1.4</div>
+    <div class="version-label">v1.4.1</div>
   </div>
 
   <!-- メインアプリ画面 -->
@@ -862,7 +867,7 @@
           <div id="current-view-stats" class="progress-stats"></div>
         </div>
         <div class="filter-controls">
-          <button id="quick-add-task-btn" class="btn-primary btn-sm hidden">＋ タスク追加</button>
+          <button type="button" id="quick-add-task-btn" class="btn-primary btn-sm hidden">＋ タスク追加</button>
           <select id="sort-mode-select" class="sort-select" aria-label="並び順の切り替え">
             <option value="CUSTOM">並び順：設定順</option>
             <option value="DEADLINE">並び順：期限が近い順</option>
@@ -877,6 +882,17 @@
       <!-- タスク一覧 -->
       <div id="task-list" class="task-list"></div>
     </main>
+
+    <!-- 管理モード専用：一覧画面からのクイック追加・編集モーダル -->
+    <div id="quick-task-modal" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div class="modal-top-bar">
+          <span class="modal-top-title">⚡ クイックタスク登録・編集</span>
+          <button type="button" id="close-quick-modal-btn" class="btn-outline btn-xs">✕ 閉じる</button>
+        </div>
+        <div id="quick-modal-body"></div>
+      </div>
+    </div>
 
     <!-- 設定モードビュー（管理モード専用） -->
     <main id="settings-view" class="container hidden">
@@ -894,1195 +910,1677 @@
 
       <!-- サブ画面1：タスク登録・編集・並び替え -->
       <div id="subview-tasks">
-        <section class="settings-section">
-          <h3 id="task-form-title">新規タスクの登録</h3>
-          <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）と「表示位置（最初・通常・最後）」を選んで登録します。</p>
-          <input type="hidden" id="edit-task-id">
+        <div id="settings-form-slot">
+          <section id="task-form-section" class="settings-section">
+            <h3 id="task-form-title">新規タスクの登録</h3>
+            <p class="section-desc">タスクの種類（大学個別 または UCAROなどの共通事項）と「表示位置（最初・通常・最後）」を選んで登録します。</p>
+            <input type="hidden" id="edit-task-id">
 
-          <div class="form-grid">
-            <div class="form-row">
-              <label>1. 誰のタスクですか？（対象者）</label>
-              <select id="task-target"></select>
-            </div>
-
-            <div class="form-row">
-              <label>2. タスクの種別</label>
-              <select id="task-type">
-                <option value="UNIVERSITY">🏫 特定の大学・学部のタスク</option>
-                <option value="COMMON">🔗 共通事項タスク（UCARO登録・共通テストなど複数大学で連動）</option>
-              </select>
-            </div>
-
-            <!-- 種別が「特定の大学」の場合 -->
-            <div id="univ-single-row" class="form-row">
-              <label>3. 対象の大学</label>
-              <select id="task-univ-select"></select>
-              <span class="form-hint">※大学が選択肢にない場合は上の「🏫 大学の登録・並び替え」タブから先に追加してください。</span>
-            </div>
-
-            <!-- 種別が「共通事項」の場合 -->
-            <div id="univ-multi-row" class="form-row hidden">
-              <label>3. この共通タスクを表示する大学（複数選択）</label>
-              <div id="common-univ-checkboxes" class="checkbox-group"></div>
-            </div>
-
-            <div class="form-row-2col">
+            <div class="form-grid">
               <div class="form-row">
-                <label>表示位置グループ</label>
-                <select id="task-pos-group">
-                  <option value="TOP">⬆️ 最初（準備・事前登録）</option>
-                  <option value="NORMAL" selected>➡️ 通常（出願・手続き）</option>
-                  <option value="BOTTOM">⬇️ 最後（受験票・試験当日）</option>
+                <label>1. 誰のタスクですか？（対象者）</label>
+                <select id="task-target"></select>
+              </div>
+
+              <div class="form-row">
+                <label>2. タスクの種別</label>
+                <select id="task-type">
+                  <option value="UNIVERSITY">🏫 特定の大学・学部のタスク</option>
+                  <option value="COMMON">🔗 共通事項タスク（UCARO登録・共通テストなど複数大学で連動）</option>
                 </select>
               </div>
-              <div class="form-row">
-                <label>学部・日程補足（任意）</label>
-                <input type="text" id="task-detail" placeholder="例：法学部・前期A">
-              </div>
-            </div>
 
-            <div class="form-row">
-              <label>タスク内容（必須）</label>
-              <input type="text" id="task-title" placeholder="例：Web出願登録と受験料振込">
-            </div>
-
-            <div class="form-row-2col">
-              <div class="form-row">
-                <label>締切日（任意）</label>
-                <input type="date" id="task-deadline">
+              <!-- 種別が「特定の大学」の場合 -->
+              <div id="univ-single-row" class="form-row">
+                <label>3. 対象の大学</label>
+                <select id="task-univ-select"></select>
+                <span class="form-hint">※大学が選択肢にない場合は上の「🏫 大学の登録・並び替え」タブから先に追加してください。</span>
               </div>
+
+              <!-- 種別が「共通事項」の場合 -->
+              <div id="univ-multi-row" class="form-row hidden">
+                <label>3. この共通タスクを表示・連動させる大学（複数選択）</label>
+                <div id="task-common-univs" class="checkbox-group"></div>
+                <span class="form-hint">※チェックを入れたすべての大学タブに表示され、どれか1つで完了チェックを入れると全大学で完了になります。</span>
+              </div>
+
+              <!-- 表示位置グループ（①最初 / ②通常 / ③最後） -->
               <div class="form-row">
-                <label>期限区分（任意）</label>
-                <select id="task-deadline-type">
-                  <option value="">指定なし</option>
-                  <option value="必着">必着</option>
-                  <option value="消印有効">消印有効</option>
-                  <option value="Web締切">Web締切</option>
-                  <option value="振込期限">振込期限</option>
+                <label>4. 表示位置（順番のグループ固定）</label>
+                <select id="task-position">
+                  <option value="1">① 最初（事前準備：UCARO登録・マイページ作成など常に一番上）</option>
+                  <option value="2" selected>② 通常（出願手続き：Web出願・振込・書類作成など真ん中）</option>
+                  <option value="3">③ 最後（締め・郵送：書類郵送まとめなど後からタスクが増えても常に一番下）</option>
                 </select>
+                <span class="form-hint">※「③ 最後」にしておくと、後から別のタスクを追加しても常に全大学の一番下に固定されます。</span>
+              </div>
+
+              <div class="form-row">
+                <label>5. 学部・入試方式などの補足（任意）</label>
+                <input type="text" id="task-detail" placeholder="例：経済学部 一般選抜、全学部統一入試など">
+              </div>
+
+              <div class="form-row">
+                <label>6. タスク内容（必須）</label>
+                <input type="text" id="task-title" placeholder="例：Web出願・書類郵送セット、UCAROアカウント作成など">
+              </div>
+
+              <!-- 子チェックリスト作成エリア -->
+              <div class="form-row">
+                <label>7. 子チェックリスト（任意・複数項目を追加可能・順番自由）</label>
+                <div class="subtask-editor-box">
+                  <div id="subtask-editor-list" class="subtask-editor-list"></div>
+                  <button type="button" id="add-subtask-field-btn" class="btn-outline btn-xs">＋ 子項目を追加する</button>
+                </div>
+                <span class="form-hint">※子チェックリスト内の項目は、どの順番からでも自由にチェックできます。</span>
+              </div>
+
+              <!-- ロックON/OFFスイッチ -->
+              <div class="form-row">
+                <label>8. タスクのロック設定</label>
+                <label class="toggle-pill" style="width: fit-content; padding: 10px 14px;">
+                  <input type="checkbox" id="task-locked-chk">
+                  <span>🔒 最初はロック状態にする（親・子チェック不可）</span>
+                </label>
+                <span class="form-hint">※ONにすると、管理モードからワンタップでロック解除するまで全員チェックできなくなります。</span>
+              </div>
+
+              <div class="form-row-2col">
+                <div class="form-row">
+                  <label>9. 期限日（任意）</label>
+                  <input type="date" id="task-deadline">
+                </div>
+                <div class="form-row">
+                  <label>期限の区分（任意）</label>
+                  <select id="task-deadline-type">
+                    <option value="">指定なし</option>
+                    <option value="必着">必着</option>
+                    <option value="消印有効">消印有効</option>
+                    <option value="Web締切">Web締切</option>
+                    <option value="振込期限">振込期限</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label>10. 関連URL（任意・空欄なら閲覧時に非表示）</label>
+                <input type="url" id="task-url" placeholder="https://...">
+              </div>
+
+              <div class="form-row">
+                <label>11. 管理者からのメモ・注意事項（任意・空欄なら閲覧時に非表示）</label>
+                <textarea id="task-memo" placeholder="例：簡易書留で郵送すること、証明写真データが必要"></textarea>
+              </div>
+
+              <div style="display: flex; gap: 8px; margin-top: 6px;">
+                <button id="save-task-btn" class="btn-primary" style="flex: 1; padding: 12px;">タスクを保存する</button>
+                <button id="cancel-edit-btn" class="btn-outline hidden">キャンセル</button>
               </div>
             </div>
+          </section>
+        </div>
 
-            <div class="form-row">
-              <label>子チェックリスト（任意・複数可）</label>
-              <div class="subtask-editor-box">
-                <div id="subtask-editor-list" class="subtask-editor-list"></div>
-                <button type="button" id="add-subtask-field-btn" class="btn-outline btn-xs">＋ 項目を追加</button>
-              </div>
-            </div>
-
-            <div class="form-row">
-              <label>管理者メモ・手順案内（任意）</label>
-              <textarea id="task-memo" placeholder="必要書類の注意点やログインID情報など"></textarea>
-            </div>
-
-            <div class="form-row">
-              <label>関連URL（任意）</label>
-              <input type="url" id="task-url" placeholder="https://...">
-            </div>
-
-            <div class="form-row">
-              <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
-                <input type="checkbox" id="task-locked" style="width: 18px; height: 18px; accent-color: var(--primary);">
-                <span>ロック状態にする（管理者が解除するまで受験生は完了チェック不可）</span>
-              </label>
-            </div>
-
-            <div style="display: flex; gap: 8px; margin-top: 4px;">
-              <button type="button" id="save-task-btn" class="btn-primary" style="flex: 1; padding: 12px;">タスクを保存する</button>
-              <button type="button" id="cancel-edit-task-btn" class="btn-outline hidden">キャンセル</button>
-            </div>
-          </div>
-        </section>
-
+        <!-- 登録済みタスクの並び替え・編集・削除 -->
         <section class="settings-section">
-          <h3>登録済みタスク一覧・並び替え</h3>
-          <p class="section-desc">表示対象を切り替えて、順番の入れ替え・編集・削除ができます。</p>
-          <div class="form-row" style="margin-bottom: 12px;">
+          <h3>登録済みタスクの並び替え・編集・削除</h3>
+          <p class="section-desc">「① 最初 → ② 通常 → ③ 最後」のグループ順で自動整列します。同じグループ内では▲▼ボタンで表示順を入れ替えられます。</p>
+
+          <div class="form-row" style="margin-bottom: 14px;">
+            <label>表示する対象者で絞り込み</label>
             <select id="manage-filter-student"></select>
           </div>
+
           <div id="manage-task-list"></div>
         </section>
       </div>
 
-      <!-- サブ画面2：大学の登録・並び替え -->
+      <!-- サブ画面2：志望大学管理（並び替え対応） -->
       <div id="subview-univs" class="hidden">
         <section class="settings-section">
-          <h3>志望大学の追加</h3>
-          <p class="section-desc">タブに表示する大学名を登録します。</p>
-          <div style="display: flex; gap: 8px;">
-            <input type="text" id="new-univ-name" placeholder="例：〇〇大学">
-            <button type="button" id="add-univ-btn" class="btn-primary" style="white-space: nowrap;">追加</button>
+          <h3>志望大学リスト管理・並び替え</h3>
+          <p class="section-desc">ここで登録した順番通りに、タスク一覧の「大学別タブ」が表示されます。▲▼ボタンで並び替えができます。</p>
+
+          <div class="form-grid">
+            <div class="form-row">
+              <label>対象者</label>
+              <select id="univ-manage-student"></select>
+            </div>
+            <div class="form-row">
+              <label>追加する大学名</label>
+              <div style="display: flex; gap: 8px;">
+                <input type="text" id="new-univ-name" placeholder="例：早稲田大学、明治大学 など">
+                <button type="button" id="add-univ-btn" class="btn-primary" style="white-space: nowrap;">追加</button>
+              </div>
+            </div>
           </div>
-          <div id="univ-manage-list" class="univ-manage-list"></div>
+
+          <div style="margin-top: 18px;">
+            <label style="font-size: 0.85rem; font-weight: 700;">登録済みの大学一覧（タブ表示順）</label>
+            <div id="univ-manage-list" class="univ-manage-list"></div>
+          </div>
         </section>
       </div>
 
-      <!-- サブ画面3：モード名・PIN設定 -->
+      <!-- サブ画面3：モード名・4桁PIN設定 -->
       <div id="subview-modes" class="hidden">
         <section class="settings-section">
-          <h3>モード表示名・4桁PIN変更</h3>
-          <p class="section-desc">ログイン画面に表示される名前と4桁のPINコードを変更できます。</p>
+          <h3>モード名・4桁PINの設定</h3>
+          <p class="section-desc">各利用者の表示名と、ログイン用4桁PINを変更できます。</p>
           <div id="mode-settings-list"></div>
-          <button type="button" id="save-modes-btn" class="btn-primary" style="width: 100%; margin-top: 8px;">モード設定を保存</button>
+          <button id="save-modes-btn" class="btn-primary" style="width: 100%; padding: 12px; margin-top: 10px;">モード設定を保存</button>
         </section>
       </div>
     </main>
   </div>
 
-  <!-- 管理モード専用：一覧画面からのクイック追加・編集モーダル -->
-  <div id="quick-task-modal" class="modal-overlay hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="modal-task-form-title">新規タスクの登録</h3>
-        <button type="button" id="close-quick-modal-btn" class="btn-outline btn-xs">✕ 閉じる</button>
-      </div>
-      <input type="hidden" id="modal-edit-task-id">
-
-      <div class="form-grid">
-        <div class="form-row">
-          <label>1. 誰のタスクですか？（対象者）</label>
-          <select id="modal-task-target"></select>
-        </div>
-
-        <div class="form-row">
-          <label>2. タスクの種別</label>
-          <select id="modal-task-type">
-            <option value="UNIVERSITY">🏫 特定の大学・学部のタスク</option>
-            <option value="COMMON">🔗 共通事項タスク（UCARO登録・共通テストなど複数大学で連動）</option>
-          </select>
-        </div>
-
-        <div id="modal-univ-single-row" class="form-row">
-          <label>3. 対象の大学</label>
-          <select id="modal-task-univ-select"></select>
-        </div>
-
-        <div id="modal-univ-multi-row" class="form-row hidden">
-          <label>3. この共通タスクを表示する大学（複数選択）</label>
-          <div id="modal-common-univ-checkboxes" class="checkbox-group"></div>
-        </div>
-
-        <div class="form-row-2col">
-          <div class="form-row">
-            <label>表示位置グループ</label>
-            <select id="modal-task-pos-group">
-              <option value="TOP">⬆️ 最初（準備・事前登録）</option>
-              <option value="NORMAL" selected>➡️ 通常（出願・手続き）</option>
-              <option value="BOTTOM">⬇️ 最後（受験票・試験当日）</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label>学部・日程補足（任意）</label>
-            <input type="text" id="modal-task-detail" placeholder="例：法学部・前期A">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label>タスク内容（必須）</label>
-          <input type="text" id="modal-task-title" placeholder="例：Web出願登録と受験料振込">
-        </div>
-
-        <div class="form-row-2col">
-          <div class="form-row">
-            <label>締切日（任意）</label>
-            <input type="date" id="modal-task-deadline">
-          </div>
-          <div class="form-row">
-            <label>期限区分（任意）</label>
-            <select id="modal-task-deadline-type">
-              <option value="">指定なし</option>
-              <option value="必着">必着</option>
-              <option value="消印有効">消印有効</option>
-              <option value="Web締切">Web締切</option>
-              <option value="振込期限">振込期限</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label>子チェックリスト（任意・複数可）</label>
-          <div class="subtask-editor-box">
-            <div id="modal-subtask-editor-list" class="subtask-editor-list"></div>
-            <button type="button" id="modal-add-subtask-field-btn" class="btn-outline btn-xs">＋ 項目を追加</button>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label>管理者メモ・手順案内（任意）</label>
-          <textarea id="modal-task-memo" placeholder="必要書類の注意点やログインID情報など"></textarea>
-        </div>
-
-        <div class="form-row">
-          <label>関連URL（任意）</label>
-          <input type="url" id="modal-task-url" placeholder="https://...">
-        </div>
-
-        <div class="form-row">
-          <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
-            <input type="checkbox" id="modal-task-locked" style="width: 18px; height: 18px; accent-color: var(--primary);">
-            <span>ロック状態にする（管理者が解除するまで受験生は完了チェック不可）</span>
-          </label>
-        </div>
-
-        <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button type="button" id="modal-save-task-btn" class="btn-primary" style="flex: 1; padding: 12px;">保存する</button>
-          <button type="button" id="modal-cancel-btn" class="btn-outline">キャンセル</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Firebase SDK (Compat版) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <!-- Firebase App & Realtime Database Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
   <script>
     // ==========================================
-    // 1. Firebase 初期設定（※ご自身の設定値に置き換えてください）
+    // 1. Firebase 初期化設定
     // ==========================================
     const firebaseConfig = {
-      apiKey: "YOUR_API_KEY",
-      authDomain: "YOUR_PROJECT.firebaseapp.com",
-      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-      projectId: "YOUR_PROJECT",
-      storageBucket: "YOUR_PROJECT.appspot.com",
-      messagingSenderId: "YOUR_SENDER_ID",
-      appId: "YOUR_APP_ID"
+      apiKey: "AIzaSyAdR26n6Hatu0Hunlp4u04xYPSyc9KhRjc",
+      authDomain: "juken-todo-d5fbb.firebaseapp.com",
+      databaseURL: "https://juken-todo-d5fbb-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "juken-todo-d5fbb",
+      storageBucket: "juken-todo-d5fbb.firebasestorage.app",
+      messagingSenderId: "1084851624446",
+      appId: "1:1084851624446:web:d03859a05ec63bf128c8af"
     };
 
-    // Firebase初期化（未設定時はlocalStorageフォールバックで動作確認可能）
-    let db = null;
-    const isFirebaseConfigured = firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY";
-    if (isFirebaseConfigured) {
-      firebase.initializeApp(firebaseConfig);
-      db = firebase.database();
-    }
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
 
     // ==========================================
-    // 2. アプリ状態管理
+    // 2. アプリ状態・初期データ定義
     // ==========================================
-    const DEFAULT_DATA = {
-      modes: {
-        ADMIN: { name: "管理者", pin: "0000", role: "ADMIN" },
-        A: { name: "サポート担当A", pin: "1111", role: "SUPPORT" },
-        B: { name: "受験生B", pin: "2222", role: "STUDENT" },
-        C: { name: "受験生C", pin: "3333", role: "STUDENT" },
-        D: { name: "受験生D", pin: "4444", role: "STUDENT" }
-      },
-      univs: [
-        { id: "u1", name: "第一志望大学", order: 1 },
-        { id: "u2", name: "第二志望大学", order: 2 }
-      ],
-      tasks: {},
-      univMemos: {}
+    const MODE_KEYS = ['ADMIN', 'A', 'B', 'C', 'D'];
+    const STUDENT_KEYS = ['B', 'C', 'D'];
+    const MODE_SHORT_LABELS = {
+      ADMIN: '管理',
+      A: 'A',
+      B: 'B',
+      C: 'C',
+      D: 'D'
     };
 
-    let appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
-    let currentModeKey = null;
-    let selectedLoginMode = "ADMIN";
-    let activeStudentKey = "B";
-    let activeUnivId = "ALL";
-    let sortMode = "CUSTOM";
-    let hideCompleted = false;
-    let openMemoEditTaskId = null;
-    let openAdminMemoEditTaskId = null;
-    let editingUnivMemo = false;
+    const POSITION_LABELS = {
+      1: '① 最初（事前準備）',
+      2: '② 通常（出願手続き）',
+      3: '③ 最後（締め・郵送）'
+    };
 
-    const POS_WEIGHT = { TOP: 1, NORMAL: 2, BOTTOM: 3 };
-    const POS_LABEL = { TOP: "最初", NORMAL: "通常", BOTTOM: "最後" };
+    const DEFAULT_MODES = {
+      ADMIN: { name: '管理モード', pin: '0000' },
+      A:     { name: 'Aモード',   pin: '0000' },
+      B:     { name: 'Bモード',   pin: '0000' },
+      C:     { name: 'Cモード',   pin: '0000' },
+      D:     { name: 'Dモード',   pin: '0000' }
+    };
+
+    let modesData = JSON.parse(JSON.stringify(DEFAULT_MODES));
+    let univsData = { B: [], C: [], D: [] };
+    let univMemosData = { B: {}, C: {}, D: {} };
+    let tasksData = {};
+
+    let selectedLoginMode = 'ADMIN';
+    let currentMode = null;          // 'ADMIN' | 'A' | 'B' | 'C' | 'D'
+    let selectedStudent = 'B';       // 管理・Aモード時に閲覧中の対象者
+    let selectedUnivTab = 'ALL';     // 選択中の大学タブ
+    let sortMode = 'CUSTOM';         // 'CUSTOM' (設定順) | 'DEADLINE' (期限が近い順)
+    let hideCompleted = false;       // 未完了のみ表示フラグ
+    let editingMemoTaskId = null;    // 現在「進捗・連絡メモ」編集中のタスクID
+    let editingAdminMemoTaskId = null; // 現在「管理者からのメッセージ＆関連URL」編集中のタスクID
+    let isEditingUnivMemo = false;   // 現在大学メモ編集中かどうか
+    let isQuickModalOpen = false;    // タスク一覧画面のクイックモーダル表示フラグ
+    let formSubtasks = [];           // 設定フォームで編集中の子チェックリスト [{ text, done }]
 
     // ==========================================
-    // 3. データ永続化（Firebase / LocalStorage）
+    // 3. Firebase Realtime Database リアルタイム監視
     // ==========================================
-    function initDataSync() {
-      if (db) {
-        db.ref("examSupportApp").on("value", (snap) => {
-          const val = snap.val();
-          if (val) {
-            appData.modes = val.modes || DEFAULT_DATA.modes;
-            appData.univs = val.univs ? Object.values(val.univs).sort((a, b) => (a.order || 0) - (b.order || 0)) : DEFAULT_DATA.univs;
-            appData.tasks = val.tasks || {};
-            appData.univMemos = val.univMemos || {};
-          } else {
-            saveAllToDB();
-          }
-          renderAuthModes();
-          if (currentModeKey) refreshAllViews();
-        });
+    const modesRef = db.ref('juken_support/modes');
+    const univsRef = db.ref('juken_support/universities');
+    const univMemosRef = db.ref('juken_support/university_memos');
+    const tasksRef = db.ref('juken_support/tasks');
+
+    modesRef.on('value', (snapshot) => {
+      const val = snapshot.val();
+      if (!val) {
+        modesRef.set(DEFAULT_MODES);
       } else {
-        const saved = localStorage.getItem("examSupportApp_v14");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          appData = { ...DEFAULT_DATA, ...parsed };
+        modesData = { ...DEFAULT_MODES, ...val };
+      }
+      renderModeSelectGrid();
+      if (currentMode) {
+        updateHeaderAndNav();
+        renderTasks();
+        if (currentMode === 'ADMIN') {
+          populateStudentDropdowns();
+          renderModeSettings();
         }
-        renderAuthModes();
       }
-    }
+    }, (error) => {
+      console.error('Modes sync error:', error);
+      document.getElementById('auth-error').textContent = 'DB接続エラー: Firebaseのルール設定を確認してください。';
+    });
 
-    function saveAllToDB() {
-      if (db) {
-        const univObj = {};
-        appData.univs.forEach((u, idx) => {
-          u.order = idx + 1;
-          univObj[u.id] = u;
-        });
-        db.ref("examSupportApp").set({
-          modes: appData.modes,
-          univs: univObj,
-          tasks: appData.tasks,
-          univMemos: appData.univMemos
-        });
-      } else {
-        localStorage.setItem("examSupportApp_v14", JSON.stringify(appData));
-        if (currentModeKey) refreshAllViews();
+    univsRef.on('value', (snapshot) => {
+      const val = snapshot.val() || {};
+      univsData = {
+        B: Array.isArray(val.B) ? val.B : [],
+        C: Array.isArray(val.C) ? val.C : [],
+        D: Array.isArray(val.D) ? val.D : []
+      };
+      if (currentMode) {
+        renderUnivTabs();
+        renderUnivMemoSection();
+        renderTasks();
+        if (currentMode === 'ADMIN') {
+          renderUnivManageList();
+          const currentSingle = document.getElementById('task-univ-select').value;
+          const currentMulti = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+          updateTaskUnivInputs(currentSingle, currentMulti);
+        }
       }
-    }
+    });
 
-    function updateTaskInDB(taskId, taskObj) {
-      if (taskObj === null) {
-        delete appData.tasks[taskId];
-      } else {
-        appData.tasks[taskId] = taskObj;
+    univMemosRef.on('value', (snapshot) => {
+      const val = snapshot.val() || {};
+      univMemosData = {
+        B: val.B || {},
+        C: val.C || {},
+        D: val.D || {}
+      };
+      if (currentMode) {
+        renderUnivMemoSection();
       }
-      if (db) {
-        db.ref(`examSupportApp/tasks/${taskId}`).set(taskObj);
-      } else {
-        localStorage.setItem("examSupportApp_v14", JSON.stringify(appData));
-        refreshAllViews();
-      }
-    }
+    });
 
-    function updateUnivMemoInDB(studentKey, univId, text) {
-      if (!appData.univMemos[studentKey]) appData.univMemos[studentKey] = {};
-      appData.univMemos[studentKey][univId] = text;
-      if (db) {
-        db.ref(`examSupportApp/univMemos/${studentKey}/${univId}`).set(text);
-      } else {
-        localStorage.setItem("examSupportApp_v14", JSON.stringify(appData));
-        refreshAllViews();
+    tasksRef.on('value', (snapshot) => {
+      tasksData = snapshot.val() || {};
+      if (currentMode) {
+        renderUnivTabs();
+        renderTasks();
+        if (currentMode === 'ADMIN') {
+          renderManageTaskList();
+        }
       }
-    }
+    });
 
     // ==========================================
-    // 4. 認証・ログイン処理
+    // 4. ログイン・モード切替処理
     // ==========================================
-    function renderAuthModes() {
-      const grid = document.getElementById("mode-select-grid");
-      grid.innerHTML = "";
-      const keys = ["ADMIN", "A", "B", "C", "D"];
-      keys.forEach((key) => {
-        const m = appData.modes[key];
-        if (!m) return;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `mode-select-btn ${key === "ADMIN" ? "admin-btn" : ""} ${selectedLoginMode === key ? "selected" : ""}`;
-        btn.innerHTML = `<span class="mode-select-name">${escapeHtml(m.name)}</span>`;
+    function renderModeSelectGrid() {
+      const grid = document.getElementById('mode-select-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      MODE_KEYS.forEach((key) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mode-select-btn' +
+          (key === 'ADMIN' ? ' admin-btn' : '') +
+          (selectedLoginMode === key ? ' selected' : '');
+
+        btn.innerHTML = `
+          <span class="mode-select-name">${escapeHtml(modesData[key]?.name || key)}</span>
+        `;
+
         btn.onclick = () => {
           selectedLoginMode = key;
-          renderAuthModes();
-          document.getElementById("pin-input").focus();
+          document.getElementById('auth-error').textContent = '';
+          renderModeSelectGrid();
+          document.getElementById('pin-input').focus();
         };
         grid.appendChild(btn);
       });
     }
 
-    document.getElementById("login-btn").onclick = handleLogin;
-    document.getElementById("pin-input").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") handleLogin();
-    });
+    function attemptLogin() {
+      const inputPin = document.getElementById('pin-input').value.trim();
+      const errorEl = document.getElementById('auth-error');
 
-    function handleLogin() {
-      const pin = document.getElementById("pin-input").value.trim();
-      const targetMode = appData.modes[selectedLoginMode];
-      const errEl = document.getElementById("auth-error");
-
-      if (!targetMode || pin !== targetMode.pin) {
-        errEl.textContent = "PINコードが正しくありません";
+      if (!/^\d{4}$/.test(inputPin)) {
+        errorEl.textContent = '4桁の半角数字を入力してください。';
         return;
       }
 
-      errEl.textContent = "";
-      document.getElementById("pin-input").value = "";
-      currentModeKey = selectedLoginMode;
+      const correctPin = modesData[selectedLoginMode]?.pin || '0000';
+      if (inputPin !== correctPin) {
+        errorEl.textContent = 'PINが正しくありません。';
+        document.getElementById('pin-input').value = '';
+        return;
+      }
 
-      if (targetMode.role === "STUDENT") {
-        activeStudentKey = currentModeKey;
+      errorEl.textContent = '';
+      document.getElementById('pin-input').value = '';
+      currentMode = selectedLoginMode;
+      editingMemoTaskId = null;
+      editingAdminMemoTaskId = null;
+      isEditingUnivMemo = false;
+      closeQuickTaskModal();
+
+      if (STUDENT_KEYS.includes(currentMode)) {
+        selectedStudent = currentMode;
       } else {
-        activeStudentKey = "B";
+        selectedStudent = 'B';
       }
-      activeUnivId = "ALL";
+      selectedUnivTab = 'ALL';
 
-      document.getElementById("auth-screen").classList.add("hidden");
-      document.getElementById("app-screen").classList.remove("hidden");
-      document.getElementById("current-mode-badge").textContent = `${targetMode.name}モード`;
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('settings-view').classList.add('hidden');
+      document.getElementById('task-view').classList.remove('hidden');
 
-      const isAdmin = targetMode.role === "ADMIN";
-      document.getElementById("toggle-settings-btn").classList.toggle("hidden", !isAdmin);
-      document.getElementById("quick-add-task-btn").classList.toggle("hidden", !isAdmin);
-      document.getElementById("student-nav-area").classList.toggle("hidden", targetMode.role === "STUDENT");
-
-      showTaskView();
-      refreshAllViews();
+      updateHeaderAndNav();
+      renderUnivMemoSection();
+      renderTasks();
     }
 
-    document.getElementById("logout-btn").onclick = () => {
-      currentModeKey = null;
-      closeQuickModal();
-      document.getElementById("app-screen").classList.add("hidden");
-      document.getElementById("auth-screen").classList.remove("hidden");
-    };
+    function updateHeaderAndNav() {
+      document.getElementById('current-mode-badge').textContent = modesData[currentMode]?.name || currentMode;
 
-    // ==========================================
-    // 5. ナビゲーション・フィルタ描画
-    // ==========================================
-    function refreshAllViews() {
-      renderStudentTabs();
+      const settingsBtn = document.getElementById('toggle-settings-btn');
+      const quickAddBtn = document.getElementById('quick-add-task-btn');
+      const studentNav = document.getElementById('student-nav-area');
+
+      if (currentMode === 'ADMIN') {
+        settingsBtn.classList.remove('hidden');
+        quickAddBtn.classList.remove('hidden');
+      } else {
+        settingsBtn.classList.add('hidden');
+        quickAddBtn.classList.add('hidden');
+      }
+
+      if (currentMode === 'ADMIN' || currentMode === 'A') {
+        studentNav.classList.remove('hidden');
+        renderStudentTabs();
+      } else {
+        studentNav.classList.add('hidden');
+      }
+
       renderUnivTabs();
-      renderUnivMemo();
-      renderTaskList();
-      if (!document.getElementById("settings-view").classList.contains("hidden")) {
-        populateFormSelects("");
-        renderManageTaskList();
-        renderUnivManageList();
-        renderModeSettings();
-      }
     }
 
+    // ==========================================
+    // 5. 対象者タブ & 大学別タブの描画
+    // ==========================================
     function renderStudentTabs() {
-      const container = document.getElementById("student-tabs");
-      container.innerHTML = "";
-      ["B", "C", "D"].forEach((sKey) => {
-        const m = appData.modes[sKey];
-        if (!m) return;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `student-tab ${activeStudentKey === sKey ? "active" : ""}`;
-        btn.textContent = m.name;
+      const container = document.getElementById('student-tabs');
+      container.innerHTML = STUDENT_KEYS.map(key => `
+        <button type="button" class="student-tab ${selectedStudent === key ? 'active' : ''}" data-student="${key}">
+          ${escapeHtml(modesData[key]?.name || key)}
+        </button>
+      `).join('');
+
+      container.querySelectorAll('.student-tab').forEach(btn => {
         btn.onclick = () => {
-          activeStudentKey = sKey;
-          editingUnivMemo = false;
-          refreshAllViews();
+          selectedStudent = btn.dataset.student;
+          selectedUnivTab = 'ALL';
+          editingMemoTaskId = null;
+          editingAdminMemoTaskId = null;
+          isEditingUnivMemo = false;
+          renderStudentTabs();
+          renderUnivTabs();
+          renderUnivMemoSection();
+          renderTasks();
         };
-        container.appendChild(btn);
       });
     }
 
-    function getTasksForStudent(studentKey) {
-      return Object.values(appData.tasks || {}).filter((t) => t.studentKey === studentKey);
+    // 表示位置グループ（1:最初 -> 2:通常 -> 3:最後）を最優先し、グループ内はorder順でソート
+    function getTaskPosition(task) {
+      const p = Number(task.position);
+      return (p === 1 || p === 2 || p === 3) ? p : 2;
+    }
+
+    function compareTasksByCustomOrder(a, b) {
+      const posA = getTaskPosition(a);
+      const posB = getTaskPosition(b);
+      if (posA !== posB) return posA - posB;
+
+      const orderA = typeof a.order === 'number' ? a.order : (a.createdAt || 0);
+      const orderB = typeof b.order === 'number' ? b.order : (b.createdAt || 0);
+      return orderA - orderB;
+    }
+
+    function getStudentTasks(studentKey) {
+      return Object.entries(tasksData)
+        .map(([id, item]) => ({ id, ...item }))
+        .filter(t => t.target === studentKey)
+        .sort(compareTasksByCustomOrder);
+    }
+
+    function matchesUnivTab(task, univTab) {
+      if (univTab === 'ALL') return true;
+      if (task.type === 'COMMON') {
+        const list = Array.isArray(task.commonUnivs) ? task.commonUnivs : [];
+        return list.includes(univTab);
+      }
+      return task.university === univTab;
     }
 
     function renderUnivTabs() {
-      const container = document.getElementById("univ-tabs");
-      container.innerHTML = "";
-      const studentTasks = getTasksForStudent(activeStudentKey);
+      const container = document.getElementById('univ-tabs');
+      if (!container) return;
 
-      const allIncomplete = studentTasks.filter((t) => !t.completed).length;
-      const allBtn = document.createElement("button");
-      allBtn.type = "button";
-      allBtn.className = `univ-tab ${activeUnivId === "ALL" ? "active" : ""}`;
-      allBtn.innerHTML = `すべて<span class="tab-count">${allIncomplete}</span>`;
-      allBtn.onclick = () => {
-        activeUnivId = "ALL";
-        editingUnivMemo = false;
-        refreshAllViews();
-      };
-      container.appendChild(allBtn);
+      const registeredUnivs = univsData[selectedStudent] || [];
+      const studentTasks = getStudentTasks(selectedStudent);
 
-      appData.univs.forEach((u) => {
-        const uTasks = studentTasks.filter((t) => {
-          if (t.type === "COMMON") return (t.univIds || []).includes(u.id);
-          return t.univId === u.id;
-        });
-        const inc = uTasks.filter((t) => !t.completed).length;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `univ-tab ${activeUnivId === u.id ? "active" : ""}`;
-        btn.innerHTML = `${escapeHtml(u.name)}<span class="tab-count">${inc}</span>`;
+      const univSet = new Set(registeredUnivs);
+      studentTasks.forEach(t => {
+        if (t.type !== 'COMMON' && t.university) univSet.add(t.university);
+        if (t.type === 'COMMON' && Array.isArray(t.commonUnivs)) {
+          t.commonUnivs.forEach(u => univSet.add(u));
+        }
+      });
+
+      const allUnivs = Array.from(univSet);
+      if (selectedUnivTab !== 'ALL' && !allUnivs.includes(selectedUnivTab)) {
+        selectedUnivTab = 'ALL';
+      }
+
+      const tabs = [{ key: 'ALL', label: 'すべて' }, ...allUnivs.map(u => ({ key: u, label: u }))];
+
+      container.innerHTML = tabs.map(tab => {
+        const count = studentTasks.filter(t => matchesUnivTab(t, tab.key) && !t.completed).length;
+        return `
+          <button type="button" class="univ-tab ${selectedUnivTab === tab.key ? 'active' : ''}" data-univ="${escapeHtml(tab.key)}">
+            ${escapeHtml(tab.label)}<span class="tab-count">${count}</span>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.univ-tab').forEach(btn => {
         btn.onclick = () => {
-          activeUnivId = u.id;
-          editingUnivMemo = false;
-          refreshAllViews();
+          selectedUnivTab = btn.dataset.univ;
+          editingMemoTaskId = null;
+          editingAdminMemoTaskId = null;
+          isEditingUnivMemo = false;
+          renderUnivTabs();
+          renderUnivMemoSection();
+          renderTasks();
         };
-        container.appendChild(btn);
       });
     }
 
-    function renderUnivMemo() {
-      const sec = document.getElementById("univ-memo-section");
-      if (activeUnivId === "ALL") {
-        sec.classList.add("hidden");
+    // ==========================================
+    // 6. 大学ごとの専用メモ描画・保存
+    // ==========================================
+    function renderUnivMemoSection() {
+      const section = document.getElementById('univ-memo-section');
+      if (!section) return;
+
+      if (!currentMode || selectedUnivTab === 'ALL') {
+        section.classList.add('hidden');
+        section.innerHTML = '';
         return;
       }
-      sec.classList.remove("hidden");
-      const univ = appData.univs.find((u) => u.id === activeUnivId);
-      const univName = univ ? univ.name : "";
-      const memoText = (appData.univMemos[activeStudentKey] && appData.univMemos[activeStudentKey][activeUnivId]) || "";
 
-      if (editingUnivMemo) {
-        sec.innerHTML = `
+      section.classList.remove('hidden');
+      const studentMemos = univMemosData[selectedStudent] || {};
+      const currentMemo = (studentMemos[selectedUnivTab] || '').trim();
+
+      if (isEditingUnivMemo) {
+        section.innerHTML = `
           <div class="univ-memo-editor">
-            <div class="univ-memo-title" style="margin-bottom:6px;">📌 ${escapeHtml(univName)} 専用メモの編集</div>
-            <textarea id="univ-memo-textarea" placeholder="受験番号・マイページID・試験会場・持ち物メモなど">${escapeHtml(memoText)}</textarea>
-            <div style="display:flex; gap:8px; justify-content:flex-end;">
-              <button type="button" class="btn-outline btn-xs" onclick="cancelEditUnivMemo()">キャンセル</button>
-              <button type="button" class="btn-primary btn-xs" onclick="saveUnivMemo()">メモを保存</button>
+            <label style="display:block;font-size:0.8rem;font-weight:800;color:var(--text);margin-bottom:6px;">
+              📝 ${escapeHtml(selectedUnivTab)} の専用メモ（全員でリアルタイム共有）
+            </label>
+            <textarea id="univ-memo-textarea" placeholder="例：マイページID、受験番号、試験会場・集合時間、合格発表日、連絡事項など">${escapeHtml(currentMemo)}</textarea>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" id="cancel-univ-memo-btn" class="btn-outline btn-xs">キャンセル</button>
+              <button type="button" id="save-univ-memo-btn" class="btn-primary btn-xs">メモを保存</button>
             </div>
           </div>
         `;
-      } else {
-        sec.innerHTML = `
-          <div class="univ-memo-card">
-            <div class="univ-memo-header">
-              <span class="univ-memo-title">📌 ${escapeHtml(univName)} 専用メモ</span>
-              <button type="button" class="btn-outline btn-xs" onclick="startEditUnivMemo()">編集</button>
-            </div>
-            <div class="univ-memo-content">${memoText ? escapeHtml(memoText) : '<span style="color:#b45309; opacity:0.7;">（メモ未入力：IDや試験会場などを共有できます）</span>'}</div>
-          </div>
-        `;
-      }
-    }
 
-    window.startEditUnivMemo = () => { editingUnivMemo = true; renderUnivMemo(); };
-    window.cancelEditUnivMemo = () => { editingUnivMemo = false; renderUnivMemo(); };
-    window.saveUnivMemo = () => {
-      const val = document.getElementById("univ-memo-textarea").value;
-      updateUnivMemoInDB(activeStudentKey, activeUnivId, val);
-      editingUnivMemo = false;
-      renderUnivMemo();
-    };
+        const textarea = document.getElementById('univ-memo-textarea');
+        if (textarea) textarea.focus();
 
-    document.getElementById("sort-mode-select").onchange = (e) => {
-      sortMode = e.target.value;
-      renderTaskList();
-    };
-    document.getElementById("hide-completed-chk").onchange = (e) => {
-      hideCompleted = e.target.checked;
-      renderTaskList();
-    };
+        document.getElementById('cancel-univ-memo-btn').onclick = () => {
+          isEditingUnivMemo = false;
+          renderUnivMemoSection();
+        };
 
-    // ==========================================
-    // 6. タスク一覧描画（管理モードの編集・削除ボタン付き）
-    // ==========================================
-    function getDeadlineBadgeInfo(deadlineStr) {
-      if (!deadlineStr) return null;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const target = new Date(deadlineStr + "T00:00:00");
-      const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
-      const formatted = `${target.getMonth() + 1}/${target.getDate()}`;
-
-      if (diffDays < 0) return { text: `期限超過 (${formatted})`, cls: "badge-deadline-urgent", urgent: true };
-      if (diffDays === 0) return { text: `本日締切 (${formatted})`, cls: "badge-deadline-urgent", urgent: true };
-      if (diffDays === 1) return { text: `明日締切 (${formatted})`, cls: "badge-deadline-urgent", urgent: true };
-      if (diffDays <= 3) return { text: `あと${diffDays}日 (${formatted})`, cls: "badge-deadline-soon", urgent: false };
-      return { text: `期限: ${formatted}`, cls: "badge-deadline-normal", urgent: false };
-    }
-
-    function renderTaskList() {
-      const listEl = document.getElementById("task-list");
-      const isAdmin = appData.modes[currentModeKey]?.role === "ADMIN";
-      const isStudent = appData.modes[currentModeKey]?.role === "STUDENT";
-
-      let tasks = getTasksForStudent(activeStudentKey);
-      if (activeUnivId !== "ALL") {
-        tasks = tasks.filter((t) => {
-          if (t.type === "COMMON") return (t.univIds || []).includes(activeUnivId);
-          return t.univId === activeUnivId;
-        });
-      }
-
-      const totalCount = tasks.length;
-      const doneCount = tasks.filter((t) => t.completed).length;
-      const univObj = appData.univs.find((u) => u.id === activeUnivId);
-      document.getElementById("current-view-title").textContent = activeUnivId === "ALL" ? "すべてのタスク" : `${univObj ? univObj.name : ""} のタスク`;
-      document.getElementById("current-view-stats").textContent = `完了 ${doneCount} / ${totalCount} 件`;
-
-      if (hideCompleted) {
-        tasks = tasks.filter((t) => !t.completed);
-      }
-
-      tasks.sort((a, b) => {
-        if (sortMode === "DEADLINE") {
-          if (a.deadline && b.deadline) return a.deadline.localeCompare(b.deadline);
-          if (a.deadline) return -1;
-          if (b.deadline) return 1;
-        }
-        const pwA = POS_WEIGHT[a.posGroup || "NORMAL"] || 2;
-        const pwB = POS_WEIGHT[b.posGroup || "NORMAL"] || 2;
-        if (pwA !== pwB) return pwA - pwB;
-        return (a.order || 0) - (b.order || 0);
-      });
-
-      if (tasks.length === 0) {
-        listEl.innerHTML = `<div class="empty-state">表示するタスクはありません</div>`;
+        document.getElementById('save-univ-memo-btn').onclick = () => {
+          const nextText = document.getElementById('univ-memo-textarea').value.trim();
+          isEditingUnivMemo = false;
+          univMemosRef.child(selectedStudent).child(selectedUnivTab).set(nextText || null).then(() => {
+            showNotice(nextText ? '大学メモを保存しました。' : '大学メモを削除しました。');
+          });
+        };
         return;
       }
 
-      listEl.innerHTML = "";
-      tasks.forEach((task) => {
-        const dlInfo = getDeadlineBadgeInfo(task.deadline);
-        const isLockedForUser = Boolean(task.locked && isStudent);
-        const card = document.createElement("div");
-        card.className = [
-          "task-card",
-          task.type === "COMMON" ? "is-common" : "",
-          dlInfo && dlInfo.urgent && !task.completed ? "urgent-card" : "",
-          task.locked && !task.completed ? "locked-card" : "",
-          task.completed ? "completed" : ""
-        ].filter(Boolean).join(" ");
+      if (!currentMemo) {
+        section.innerHTML = `
+          <button type="button" id="open-univ-memo-btn" class="btn-outline btn-sm" style="width:100%;justify-content:center;border-style:dashed;color:var(--muted);">
+            📝 ${escapeHtml(selectedUnivTab)} のメモを追加
+          </button>
+        `;
+        document.getElementById('open-univ-memo-btn').onclick = () => {
+          isEditingUnivMemo = true;
+          renderUnivMemoSection();
+        };
+        return;
+      }
 
-        // バッジ群
-        let badgesHtml = "";
-        if (task.type === "COMMON") {
-          const names = (task.univIds || []).map((id) => appData.univs.find((u) => u.id === id)?.name).filter(Boolean);
-          badgesHtml += `<span class="badge badge-common">🔗 共通 (${escapeHtml(names.join("・") || "未指定")})</span>`;
-        } else {
-          const uName = appData.univs.find((u) => u.id === task.univId)?.name || "大学未設定";
-          badgesHtml += `<span class="badge badge-univ">🏫 ${escapeHtml(uName)}</span>`;
-        }
-        if (task.detail) {
-          badgesHtml += `<span class="badge badge-detail">${escapeHtml(task.detail)}</span>`;
-        }
-        if (dlInfo) {
-          badgesHtml += `<span class="badge ${dlInfo.cls}">${escapeHtml(dlInfo.text)}</span>`;
-        }
-        if (task.deadlineType) {
-          badgesHtml += `<span class="badge badge-deadline-type">${escapeHtml(task.deadlineType)}</span>`;
-        }
-        if (task.locked) {
-          badgesHtml += `<span class="badge badge-locked">🔒 ロック中</span>`;
-        }
-
-        // 管理モード専用：カード右上クイック編集・削除ボタン
-        const adminActionsHtml = isAdmin ? `
-          <div class="task-admin-actions">
-            <button type="button" class="btn-outline btn-xs" onclick="openQuickEditModal('${task.id}')">編集</button>
-            <button type="button" class="btn-danger btn-xs" onclick="deleteTaskWithConfirm('${task.id}')">削除</button>
+      section.innerHTML = `
+        <div class="univ-memo-card">
+          <div class="univ-memo-header">
+            <span class="univ-memo-title">📌 ${escapeHtml(selectedUnivTab)} メモ</span>
+            <button type="button" id="edit-univ-memo-btn" class="btn-outline btn-xs">✏️ 編集</button>
           </div>
-        ` : "";
+          <div class="univ-memo-content">${escapeHtml(currentMemo)}</div>
+        </div>
+      `;
+      document.getElementById('edit-univ-memo-btn').onclick = () => {
+        isEditingUnivMemo = true;
+        renderUnivMemoSection();
+      };
+    }
 
-        // 子チェックリスト
-        let subtasksHtml = "";
-        const subtasks = task.subtasks || [];
+    // ==========================================
+    // 7. 締切アラート計算ロジック
+    // ==========================================
+    function getDeadlineInfo(deadlineStr, isCompleted) {
+      if (!deadlineStr || deadlineStr.trim() === '') return null;
+
+      const parts = deadlineStr.split('-').map(Number);
+      if (parts.length !== 3) return { label: `📅 期限: ${deadlineStr}`, level: 'normal', isUrgent: false };
+
+      const targetDate = new Date(parts[0], parts[1] - 1, parts[2]);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
+
+      const dateText = `${parts[1]}/${parts[2]}`;
+
+      if (isCompleted) {
+        return { label: `📅 期限: ${dateText}`, level: 'normal', isUrgent: false };
+      }
+
+      if (diffDays < 0) {
+        return { label: `🚨 期限超過 (${dateText} / ${Math.abs(diffDays)}日過ぎ)`, level: 'urgent', isUrgent: true };
+      } else if (diffDays === 0) {
+        return { label: `🚨 本日締切 (${dateText})`, level: 'urgent', isUrgent: true };
+      } else if (diffDays === 1) {
+        return { label: `⚠️ 明日締切 (${dateText})`, level: 'urgent', isUrgent: true };
+      } else if (diffDays <= 3) {
+        return { label: `⚠️ あと${diffDays}日 (${dateText})`, level: 'soon', isUrgent: false };
+      } else {
+        return { label: `📅 期限: ${dateText} (あと${diffDays}日)`, level: 'normal', isUrgent: false };
+      }
+    }
+
+    // ==========================================
+    // 8. タスクカード描画（親タスク順番強制・子チェック自由順・ロックON/OFF・管理者メッセージ＆関連URL直接編集・管理モード直接追加/編集/削除対応）
+    // ==========================================
+    document.getElementById('sort-mode-select').addEventListener('change', (e) => {
+      sortMode = e.target.value;
+      renderTasks();
+    });
+
+    document.getElementById('hide-completed-chk').addEventListener('change', (e) => {
+      hideCompleted = e.target.checked;
+      renderTasks();
+    });
+
+    function renderTasks() {
+      const listEl = document.getElementById('task-list');
+      const titleEl = document.getElementById('current-view-title');
+      const statsEl = document.getElementById('current-view-stats');
+      if (!listEl || !currentMode) return;
+
+      const studentName = modesData[selectedStudent]?.name || selectedStudent;
+      const tabLabel = selectedUnivTab === 'ALL' ? 'すべてのタスク' : `${selectedUnivTab} のタスク`;
+      titleEl.textContent = (currentMode === 'ADMIN' || currentMode === 'A')
+        ? `${studentName}：${tabLabel}`
+        : tabLabel;
+
+      const allInTab = getStudentTasks(selectedStudent).filter(t => matchesUnivTab(t, selectedUnivTab));
+      const completedCount = allInTab.filter(t => t.completed).length;
+      statsEl.textContent = allInTab.length > 0 ? `完了 ${completedCount} / ${allInTab.length} 件` : '';
+
+      const firstUndoneTask = allInTab.find(t => !t.completed) || null;
+      const doneTasksInOrder = allInTab.filter(t => t.completed);
+      const lastDoneTask = doneTasksInOrder.length > 0 ? doneTasksInOrder[doneTasksInOrder.length - 1] : null;
+
+      let visibleTasks = hideCompleted ? allInTab.filter(t => !t.completed) : [...allInTab];
+
+      if (visibleTasks.length === 0) {
+        listEl.innerHTML = hideCompleted && allInTab.length > 0
+          ? '<div class="empty-state">🎉 このタブのタスクはすべて完了しています！</div>'
+          : '<div class="empty-state">このタブに表示するタスクはまだありません。</div>';
+        return;
+      }
+
+      const sortFn = (a, b) => {
+        if (sortMode === 'DEADLINE') {
+          const dA = a.deadline || '9999-12-31';
+          const dB = b.deadline || '9999-12-31';
+          if (dA !== dB) return dA.localeCompare(dB);
+        }
+        return compareTasksByCustomOrder(a, b);
+      };
+
+      const incompleteTasks = visibleTasks.filter(t => !t.completed).sort(sortFn);
+      const completedTasks = visibleTasks.filter(t => t.completed).sort(sortFn);
+      const sortedTasks = [...incompleteTasks, ...completedTasks];
+
+      listEl.innerHTML = '';
+      sortedTasks.forEach((task) => {
+        const isCommon = task.type === 'COMMON';
+        const isEditingThisStudentMemo = (editingMemoTaskId === task.id);
+        const isEditingThisAdminMemo = (editingAdminMemoTaskId === task.id);
+        const isLocked = Boolean(task.locked);
+        const pos = getTaskPosition(task);
+        const deadlineInfo = getDeadlineInfo(task.deadline, task.completed);
+        const subtasks = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text) : [];
+        const allSubDone = subtasks.length === 0 || subtasks.every(s => s.done);
+
+        const isOrderAllowed = !task.completed
+          ? (firstUndoneTask && firstUndoneTask.id === task.id)
+          : (lastDoneTask && lastDoneTask.id === task.id);
+
+        const isWaitingPrevTask = !task.completed && !isLocked && !isOrderAllowed;
+        const isMainCheckboxDisabled = isLocked || !isOrderAllowed || (!task.completed && subtasks.length > 0 && !allSubDone);
+
+        const card = document.createElement('div');
+        card.className = 'task-card' +
+          (isCommon ? ' is-common' : '') +
+          (isLocked && !task.completed ? ' locked-card' : '') +
+          (deadlineInfo && deadlineInfo.isUrgent ? ' urgent-card' : '') +
+          (task.completed ? ' completed' : '');
+
+        let typeBadgeHtml = '';
+        if (isCommon) {
+          const targetUnivsText = (Array.isArray(task.commonUnivs) && task.commonUnivs.length > 0)
+            ? `（対象: ${task.commonUnivs.join(' / ')}）`
+            : '';
+          typeBadgeHtml = `<span class="badge badge-common">🔗 共通事項${escapeHtml(targetUnivsText)}</span>`;
+        } else if (task.university) {
+          typeBadgeHtml = `<span class="badge badge-univ">🏫 ${escapeHtml(task.university)}</span>`;
+        }
+
+        const detailBadgeHtml = (task.detail && task.detail.trim() !== '')
+          ? `<span class="badge badge-detail">${escapeHtml(task.detail.trim())}</span>`
+          : '';
+
+        const posBadgeHtml = pos !== 2
+          ? `<span class="badge badge-pos">${pos === 1 ? '⬆️ 最初' : '⬇️ 最後'}</span>`
+          : '';
+
+        const lockBadgeHtml = isLocked
+          ? `<span class="badge badge-locked">🔒 ロック中</span>`
+          : '';
+
+        const orderWaitBadgeHtml = isWaitingPrevTask
+          ? `<span class="badge badge-order-wait">⏳ 前のタスク完了待ち</span>`
+          : '';
+
+        let subtaskBadgeHtml = '';
         if (subtasks.length > 0) {
-          const subDone = subtasks.filter((s) => s.done).length;
-          const itemsHtml = subtasks.map((st, idx) => `
-            <label class="subtask-row ${st.done ? "done" : ""} ${isLockedForUser ? "is-disabled" : ""}">
-              <input type="checkbox" class="subtask-checkbox" ${st.done ? "checked" : ""} ${isLockedForUser ? "disabled" : ""} onchange="toggleSubtask('${task.id}', ${idx})">
-              <span class="subtask-text">${escapeHtml(st.text)}</span>
-            </label>
-          `).join("");
+          const doneSubCount = subtasks.filter(s => s.done).length;
+          subtaskBadgeHtml = `<span class="badge badge-subtask">☑️ 手順 ${doneSubCount}/${subtasks.length}</span>`;
+        }
+
+        let deadlineBadgeHtml = '';
+        if (deadlineInfo) {
+          deadlineBadgeHtml = `<span class="badge badge-deadline-${deadlineInfo.level}">${escapeHtml(deadlineInfo.label)}</span>`;
+          if (task.deadlineType && task.deadlineType.trim() !== '') {
+            deadlineBadgeHtml += `<span class="badge badge-deadline-type">${escapeHtml(task.deadlineType.trim())}</span>`;
+          }
+        }
+
+        let subtasksHtml = '';
+        if (subtasks.length > 0) {
+          const doneSubCount = subtasks.filter(s => s.done).length;
+
+          const rowsHtml = subtasks.map((sub, sIdx) => {
+            const canToggle = !isLocked;
+            return `
+              <label class="subtask-row ${sub.done ? 'done' : ''} ${!canToggle ? 'is-disabled' : ''}">
+                <input type="checkbox" class="subtask-checkbox" data-sub-idx="${sIdx}" ${sub.done ? 'checked' : ''} ${!canToggle ? 'disabled' : ''}>
+                <span class="subtask-text">${escapeHtml(sub.text)}</span>
+              </label>
+            `;
+          }).join('');
+
           subtasksHtml = `
             <div class="subtask-list-box">
               <div class="subtask-header">
-                <span>チェック項目</span>
-                <span>${subDone} / ${subtasks.length} 完了</span>
+                <span>📋 チェックリスト${isLocked ? '（ロック中）' : ''}</span>
+                <span>${doneSubCount} / ${subtasks.length} 完了</span>
               </div>
-              <div class="subtask-items">${itemsHtml}</div>
+              <div class="subtask-items">${rowsHtml}</div>
             </div>
           `;
         }
 
-        // 管理者メモ（空欄時は非表示）
-        const adminMemoHtml = task.memo ? `
-          <div class="task-memo">
-            <span class="admin-memo-label">📋 案内・手順メモ</span>${escapeHtml(task.memo)}
-          </div>
-        ` : "";
+        const hasAdminMemo = (task.memo && task.memo.trim() !== '');
+        const adminMemoHtml = (!isEditingThisAdminMemo && hasAdminMemo)
+          ? `<div class="task-memo"><span class="admin-memo-label">📢 管理者からのメッセージ・注意事項</span>${escapeHtml(task.memo.trim())}</div>`
+          : '';
 
-        // 受験生・サポート報告メモ（空欄時は非表示）
-        const studentMemoHtml = task.studentMemo ? `
-          <div class="student-memo-box">
-            <span class="student-memo-label">💬 進捗・報告メモ</span>${escapeHtml(task.studentMemo)}
-          </div>
-        ` : "";
+        const hasStudentMemo = (task.studentMemo && task.studentMemo.trim() !== '');
+        const studentMemoHtml = (!isEditingThisStudentMemo && hasStudentMemo)
+          ? `<div class="student-memo-box"><span class="student-memo-label">💬 進捗・連絡メモ</span>${escapeHtml(task.studentMemo.trim())}</div>`
+          : '';
 
-        // インラインメモ編集パネル
-        let inlineEditHtml = "";
-        if (openMemoEditTaskId === task.id) {
-          inlineEditHtml = `
-            <div class="memo-edit-panel">
-              <textarea id="inline-student-memo-${task.id}" placeholder="振込完了日時や質問・報告事項などを入力">${escapeHtml(task.studentMemo || "")}</textarea>
-              <div style="display:flex; gap:6px; justify-content:flex-end;">
-                <button type="button" class="btn-outline btn-xs" onclick="closeInlineMemo()">キャンセル</button>
-                <button type="button" class="btn-primary btn-xs" onclick="saveInlineStudentMemo('${task.id}')">メモ保存</button>
-              </div>
-            </div>
-          `;
+        const hasUrl = (task.url && task.url.trim() !== '');
+        const urlHtml = (!isEditingThisAdminMemo && hasUrl)
+          ? `<a href="${escapeHtml(task.url.trim())}" target="_blank" rel="noopener noreferrer" class="task-url">🔗 関連リンクを開く</a>`
+          : '';
+
+        let adminLockToggleHtml = '';
+        if (currentMode === 'ADMIN') {
+          if (isLocked) {
+            adminLockToggleHtml = `<button type="button" class="btn-unlock btn-xs toggle-lock-btn">🔓 ロック解除（解放）</button>`;
+          } else {
+            adminLockToggleHtml = `<button type="button" class="btn-outline btn-xs toggle-lock-btn">🔒 ロックする</button>`;
+          }
         }
 
-        // フッターアクション
-        const urlHtml = task.url ? `<a href="${escapeHtml(task.url)}" target="_blank" rel="noopener noreferrer" class="task-url">🔗 関連ページを開く</a>` : "";
-        const unlockBtnHtml = (isAdmin && task.locked) ? `<button type="button" class="btn-xs btn-unlock" onclick="toggleTaskLock('${task.id}')">🔓 ロック解除</button>` : "";
+        // 管理者からのメッセージ＆関連URL編集パネル（管理モード専用）
+        const adminMemoEditorHtml = isEditingThisAdminMemo ? `
+          <div class="memo-edit-panel admin-memo-panel">
+            <label style="display:block;font-size:0.78rem;font-weight:800;color:#1d4ed8;margin-bottom:4px;">
+              📢 管理者からのメッセージ・注意事項（空欄なら非表示）
+            </label>
+            <textarea class="admin-memo-input" placeholder="例：簡易書留で郵送すること、証明写真データが必要">${escapeHtml(task.memo || '')}</textarea>
+            <label style="display:block;font-size:0.78rem;font-weight:800;color:#1d4ed8;margin-bottom:4px;">
+              🔗 関連URL（空欄なら非表示）
+            </label>
+            <input type="url" class="admin-url-input" value="${escapeHtml(task.url || '')}" placeholder="https://...">
+            <div style="display:flex;gap:6px;justify-content:flex-end;">
+              <button type="button" class="btn-outline btn-xs cancel-admin-memo-btn">キャンセル</button>
+              <button type="button" class="btn-primary btn-xs save-admin-memo-btn">保存</button>
+            </div>
+          </div>
+        ` : '';
+
+        // 進捗・連絡メモ編集パネル（全モード共通）
+        const studentMemoEditorHtml = isEditingThisStudentMemo ? `
+          <div class="memo-edit-panel">
+            <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:4px;">
+              進捗報告・受験番号・質問などのメモ（全員に共有されます）
+            </label>
+            <textarea class="student-memo-input" placeholder="例：〇〇先生に調査書を依頼しました / 受験番号：12345">${escapeHtml(task.studentMemo || '')}</textarea>
+            <div style="display:flex;gap:6px;justify-content:flex-end;">
+              <button type="button" class="btn-outline btn-xs cancel-memo-btn">キャンセル</button>
+              <button type="button" class="btn-primary btn-xs save-memo-btn">メモを保存</button>
+            </div>
+          </div>
+        ` : '';
+
+        // フッターのボタン群（管理モード時は「メモ編集」と「管理者メッセージ・URL編集」の2つを表示）
+        const studentMemoBtnHtml = !isEditingThisStudentMemo
+          ? `<button type="button" class="btn-outline btn-xs open-memo-btn">✏️ ${hasStudentMemo ? 'メモを編集' : 'メモを書く'}</button>`
+          : '';
+
+        const adminMemoBtnHtml = (currentMode === 'ADMIN' && !isEditingThisAdminMemo)
+          ? `<button type="button" class="btn-outline btn-xs open-admin-memo-btn" style="border-color:#93c5fd;color:#1d4ed8;">📢 ${(hasAdminMemo || hasUrl) ? '管理者メッセージ・URLを編集' : '管理者メッセージ・URLを書く'}</button>`
+          : '';
+
+        // 管理モード専用：タスクそのものの編集・削除ボタン
+        const adminCrudBtnsHtml = (currentMode === 'ADMIN') ? `
+          <div class="task-admin-inline-actions">
+            <button type="button" class="btn-outline btn-xs quick-edit-task-btn">✏️ 編集</button>
+            <button type="button" class="btn-danger btn-xs quick-delete-task-btn">削除</button>
+          </div>
+        ` : '';
 
         card.innerHTML = `
-          <input type="checkbox" class="task-checkbox" ${task.completed ? "checked" : ""} ${isLockedForUser ? "disabled" : ""} onchange="toggleTaskComplete('${task.id}')">
+          <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} ${isMainCheckboxDisabled ? 'disabled' : ''} aria-label="完了チェック">
           <div class="task-body">
-            <div class="task-top-row">
-              <div class="task-badges">${badgesHtml}</div>
-              ${adminActionsHtml}
+            <div class="task-badges">
+              ${typeBadgeHtml}
+              ${detailBadgeHtml}
+              ${posBadgeHtml}
+              ${lockBadgeHtml}
+              ${orderWaitBadgeHtml}
+              ${subtaskBadgeHtml}
+              ${deadlineBadgeHtml}
             </div>
             <div class="task-title">${escapeHtml(task.title)}</div>
             ${subtasksHtml}
             ${adminMemoHtml}
+            ${adminMemoEditorHtml}
             ${studentMemoHtml}
-            ${inlineEditHtml}
+            ${studentMemoEditorHtml}
             <div class="task-footer-actions">
               ${urlHtml}
-              <button type="button" class="btn-outline btn-xs" onclick="openInlineMemo('${task.id}')">💬 報告メモ</button>
-              ${unlockBtnHtml}
+              ${adminLockToggleHtml}
+              ${studentMemoBtnHtml}
+              ${adminMemoBtnHtml}
+              ${adminCrudBtnsHtml}
             </div>
           </div>
         `;
+
+        // 管理モード：クイック編集ボタン
+        const quickEditBtn = card.querySelector('.quick-edit-task-btn');
+        if (quickEditBtn) {
+          quickEditBtn.addEventListener('click', () => {
+            openQuickTaskModalForEdit(task);
+          });
+        }
+
+        // 管理モード：クイック削除ボタン（誤操作防止2段階確認）
+        const quickDelBtn = card.querySelector('.quick-delete-task-btn');
+        if (quickDelBtn) {
+          quickDelBtn.addEventListener('click', () => {
+            if (quickDelBtn.dataset.confirm !== 'true') {
+              quickDelBtn.dataset.confirm = 'true';
+              quickDelBtn.textContent = '本当に削除？';
+              setTimeout(() => {
+                if (quickDelBtn) {
+                  quickDelBtn.dataset.confirm = 'false';
+                  quickDelBtn.textContent = '削除';
+                }
+              }, 3000);
+              return;
+            }
+            tasksRef.child(task.id).remove().then(() => {
+              if (document.getElementById('edit-task-id').value === task.id) {
+                resetTaskForm(true);
+              }
+              showNotice('タスクを削除しました。');
+            });
+          });
+        }
+
+        const toggleLockBtn = card.querySelector('.toggle-lock-btn');
+        if (toggleLockBtn) {
+          toggleLockBtn.addEventListener('click', () => {
+            const nextLocked = !isLocked;
+            tasksRef.child(task.id).update({
+              locked: nextLocked,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+              showNotice(nextLocked ? '🔒 タスクをロックしました。' : '🔓 ロックを解除しました！');
+            });
+          });
+        }
+
+        card.querySelector('.task-checkbox').addEventListener('change', (e) => {
+          if (isLocked) {
+            e.target.checked = task.completed;
+            return;
+          }
+          if (e.target.checked && (!firstUndoneTask || firstUndoneTask.id !== task.id)) {
+            e.target.checked = false;
+            showNotice('上のタスクから順番に完了させてください。');
+            return;
+          }
+          if (!e.target.checked && (!lastDoneTask || lastDoneTask.id !== task.id)) {
+            e.target.checked = true;
+            showNotice('下のタスクを先に未完了に戻してください。');
+            return;
+          }
+          if (e.target.checked && subtasks.length > 0 && !allSubDone) {
+            e.target.checked = false;
+            showNotice('子チェックリストをすべて完了させてください。');
+            return;
+          }
+          tasksRef.child(task.id).update({
+            completed: e.target.checked,
+            updatedAt: firebase.database.ServerValue.TIMESTAMP
+          });
+        });
+
+        card.querySelectorAll('.subtask-checkbox').forEach(chk => {
+          chk.addEventListener('change', (e) => {
+            if (isLocked) {
+              e.target.checked = !e.target.checked;
+              return;
+            }
+            const sIdx = Number(e.target.dataset.subIdx);
+
+            const nextSubtasks = subtasks.map((item, i) =>
+              i === sIdx ? { text: item.text, done: e.target.checked } : { text: item.text, done: Boolean(item.done) }
+            );
+            const allNowDone = nextSubtasks.length > 0 && nextSubtasks.every(s => s.done);
+            const updates = {
+              subtasks: nextSubtasks,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            if (allNowDone && !task.completed && firstUndoneTask && firstUndoneTask.id === task.id) {
+              updates.completed = true;
+              showNotice('すべての手順が完了したため、タスクを完了にしました！');
+            } else if (!allNowDone && task.completed) {
+              if (lastDoneTask && lastDoneTask.id === task.id) {
+                updates.completed = false;
+              }
+            }
+            tasksRef.child(task.id).update(updates);
+          });
+        });
+
+        // 進捗・連絡メモの編集イベント
+        const openMemoBtn = card.querySelector('.open-memo-btn');
+        if (openMemoBtn) {
+          openMemoBtn.addEventListener('click', () => {
+            editingMemoTaskId = task.id;
+            editingAdminMemoTaskId = null;
+            renderTasks();
+            const textarea = listEl.querySelector('.student-memo-input');
+            if (textarea) textarea.focus();
+          });
+        }
+
+        const cancelMemoBtn = card.querySelector('.cancel-memo-btn');
+        if (cancelMemoBtn) {
+          cancelMemoBtn.addEventListener('click', () => {
+            editingMemoTaskId = null;
+            renderTasks();
+          });
+        }
+
+        const saveMemoBtn = card.querySelector('.save-memo-btn');
+        if (saveMemoBtn) {
+          saveMemoBtn.addEventListener('click', () => {
+            const newMemo = card.querySelector('.student-memo-input').value.trim();
+            editingMemoTaskId = null;
+            tasksRef.child(task.id).update({
+              studentMemo: newMemo,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+              showNotice(newMemo ? 'メモを保存しました。' : 'メモを削除しました。');
+            });
+          });
+        }
+
+        // 管理者からのメッセージ＆関連URLの編集イベント（管理モード専用）
+        const openAdminMemoBtn = card.querySelector('.open-admin-memo-btn');
+        if (openAdminMemoBtn) {
+          openAdminMemoBtn.addEventListener('click', () => {
+            editingAdminMemoTaskId = task.id;
+            editingMemoTaskId = null;
+            renderTasks();
+            const textarea = listEl.querySelector('.admin-memo-input');
+            if (textarea) textarea.focus();
+          });
+        }
+
+        const cancelAdminMemoBtn = card.querySelector('.cancel-admin-memo-btn');
+        if (cancelAdminMemoBtn) {
+          cancelAdminMemoBtn.addEventListener('click', () => {
+            editingAdminMemoTaskId = null;
+            renderTasks();
+          });
+        }
+
+        const saveAdminMemoBtn = card.querySelector('.save-admin-memo-btn');
+        if (saveAdminMemoBtn) {
+          saveAdminMemoBtn.addEventListener('click', () => {
+            const newAdminMemo = card.querySelector('.admin-memo-input').value.trim();
+            const newUrl = card.querySelector('.admin-url-input').value.trim();
+            editingAdminMemoTaskId = null;
+            tasksRef.child(task.id).update({
+              memo: newAdminMemo,
+              url: newUrl,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+              showNotice('管理者メッセージ・URLを保存しました。');
+            });
+          });
+        }
+
         listEl.appendChild(card);
       });
     }
 
-    window.toggleTaskComplete = (taskId) => {
-      const task = appData.tasks[taskId];
-      if (!task) return;
-      task.completed = !task.completed;
-      updateTaskInDB(taskId, task);
-    };
-
-    window.toggleSubtask = (taskId, idx) => {
-      const task = appData.tasks[taskId];
-      if (!task || !task.subtasks || !task.subtasks[idx]) return;
-      task.subtasks[idx].done = !task.subtasks[idx].done;
-      // 全サブタスク完了時に親も自動完了にする場合
-      if (task.subtasks.every((s) => s.done)) {
-        task.completed = true;
-      }
-      updateTaskInDB(taskId, task);
-    };
-
-    window.toggleTaskLock = (taskId) => {
-      const task = appData.tasks[taskId];
-      if (!task) return;
-      task.locked = !task.locked;
-      updateTaskInDB(taskId, task);
-    };
-
-    window.openInlineMemo = (taskId) => {
-      openMemoEditTaskId = openMemoEditTaskId === taskId ? null : taskId;
-      renderTaskList();
-    };
-    window.closeInlineMemo = () => {
-      openMemoEditTaskId = null;
-      renderTaskList();
-    };
-    window.saveInlineStudentMemo = (taskId) => {
-      const task = appData.tasks[taskId];
-      if (!task) return;
-      task.studentMemo = document.getElementById(`inline-student-memo-${taskId}`).value.trim();
-      openMemoEditTaskId = null;
-      updateTaskInDB(taskId, task);
-    };
-
-    window.deleteTaskWithConfirm = (taskId) => {
-      const task = appData.tasks[taskId];
-      if (!task) return;
-      if (confirm(`タスク「${task.title}」を削除しますか？\n※この操作は取り消せません。`)) {
-        updateTaskInDB(taskId, null);
-      }
-    };
-
     // ==========================================
-    // 7. クイック追加・編集モーダル & 設定フォーム共通処理
+    // 8.5 クイックタスクモーダル制御（一覧画面から直接追加・編集）
     // ==========================================
-    function populateFormSelects(prefix) {
-      // prefix は ""（設定画面）または "modal-"（クイックモーダル）
-      const targetSel = document.getElementById(`${prefix}task-target`);
-      const univSel = document.getElementById(`${prefix}task-univ-select`);
-      const commonBox = document.getElementById(`${prefix}common-univ-checkboxes`);
-
-      const prevTarget = targetSel.value;
-      targetSel.innerHTML = "";
-      ["B", "C", "D"].forEach((k) => {
-        const opt = document.createElement("option");
-        opt.value = k;
-        opt.textContent = appData.modes[k]?.name || k;
-        targetSel.appendChild(opt);
-      });
-      if (prevTarget) targetSel.value = prevTarget;
-
-      const prevUniv = univSel.value;
-      univSel.innerHTML = "";
-      commonBox.innerHTML = "";
-      appData.univs.forEach((u) => {
-        const opt = document.createElement("option");
-        opt.value = u.id;
-        opt.textContent = u.name;
-        univSel.appendChild(opt);
-
-        const lbl = document.createElement("label");
-        lbl.className = "checkbox-pill";
-        lbl.innerHTML = `<input type="checkbox" value="${u.id}"><span>${escapeHtml(u.name)}</span>`;
-        commonBox.appendChild(lbl);
-      });
-      if (prevUniv) univSel.value = prevUniv;
-    }
-
-    function toggleTaskTypeRows(prefix) {
-      const type = document.getElementById(`${prefix}task-type`).value;
-      document.getElementById(`${prefix}univ-single-row`).classList.toggle("hidden", type === "COMMON");
-      document.getElementById(`${prefix}univ-multi-row`).classList.toggle("hidden", type !== "COMMON");
-    }
-
-    function addSubtaskEditorRow(prefix, text = "", done = false) {
-      const container = document.getElementById(`${prefix}subtask-editor-list`);
-      const row = document.createElement("div");
-      row.className = "subtask-editor-item";
-      row.dataset.done = done ? "true" : "false";
-      row.innerHTML = `
-        <input type="text" placeholder="チェック項目を入力" value="${escapeHtml(text)}">
-        <button type="button" class="btn-outline btn-xs" onclick="this.parentElement.remove()">削除</button>
-      `;
-      container.appendChild(row);
-    }
-
-    function fillTaskForm(prefix, task) {
-      populateFormSelects(prefix);
-      document.getElementById(`${prefix}edit-task-id`).value = task ? task.id : "";
-      document.getElementById(`${prefix}task-target`).value = task ? task.studentKey : activeStudentKey;
-      document.getElementById(`${prefix}task-type`).value = task ? (task.type || "UNIVERSITY") : "UNIVERSITY";
-      toggleTaskTypeRows(prefix);
-
-      if (task) {
-        if (task.type === "COMMON") {
-          const checks = document.querySelectorAll(`#${prefix}common-univ-checkboxes input[type="checkbox"]`);
-          checks.forEach((chk) => { chk.checked = (task.univIds || []).includes(chk.value); });
-        } else if (task.univId) {
-          document.getElementById(`${prefix}task-univ-select`).value = task.univId;
-        }
-      } else if (activeUnivId !== "ALL") {
-        document.getElementById(`${prefix}task-univ-select`).value = activeUnivId;
+    function attachTaskFormToQuickModal() {
+      const formSection = document.getElementById('task-form-section');
+      const modalBody = document.getElementById('quick-modal-body');
+      if (formSection && modalBody && formSection.parentElement !== modalBody) {
+        modalBody.appendChild(formSection);
       }
-
-      document.getElementById(`${prefix}task-pos-group`).value = task ? (task.posGroup || "NORMAL") : "NORMAL";
-      document.getElementById(`${prefix}task-detail`).value = task ? (task.detail || "") : "";
-      document.getElementById(`${prefix}task-title`).value = task ? (task.title || "") : "";
-      document.getElementById(`${prefix}task-deadline`).value = task ? (task.deadline || "") : "";
-      document.getElementById(`${prefix}task-deadline-type`).value = task ? (task.deadlineType || "") : "";
-      document.getElementById(`${prefix}task-memo`).value = task ? (task.memo || "") : "";
-      document.getElementById(`${prefix}task-url`).value = task ? (task.url || "") : "";
-      document.getElementById(`${prefix}task-locked`).checked = task ? Boolean(task.locked) : false;
-
-      const subList = document.getElementById(`${prefix}subtask-editor-list`);
-      subList.innerHTML = "";
-      if (task && task.subtasks) {
-        task.subtasks.forEach((st) => addSubtaskEditorRow(prefix, st.text, st.done));
-      }
+      isQuickModalOpen = true;
+      document.getElementById('quick-task-modal').classList.remove('hidden');
+      const modalCard = document.querySelector('#quick-task-modal .modal-card');
+      if (modalCard) modalCard.scrollTop = 0;
     }
 
-    function collectAndSaveTaskForm(prefix) {
-      const editId = document.getElementById(`${prefix}edit-task-id`).value;
-      const studentKey = document.getElementById(`${prefix}task-target`).value;
-      const type = document.getElementById(`${prefix}task-type`).value;
-      const title = document.getElementById(`${prefix}task-title`).value.trim();
-
-      if (!title) {
-        alert("タスク内容を入力してください。");
-        return false;
+    function closeQuickTaskModal() {
+      const formSection = document.getElementById('task-form-section');
+      const settingsSlot = document.getElementById('settings-form-slot');
+      if (formSection && settingsSlot && formSection.parentElement !== settingsSlot) {
+        settingsSlot.appendChild(formSection);
       }
-
-      let univId = "";
-      let univIds = [];
-      if (type === "COMMON") {
-        const checks = document.querySelectorAll(`#${prefix}common-univ-checkboxes input[type="checkbox"]:checked`);
-        univIds = Array.from(checks).map((c) => c.value);
-        if (univIds.length === 0) {
-          alert("共通タスクを表示する大学を1つ以上選択してください。");
-          return false;
-        }
-      } else {
-        univId = document.getElementById(`${prefix}task-univ-select`).value;
-      }
-
-      const subtaskRows = document.querySelectorAll(`#${prefix}subtask-editor-list .subtask-editor-item`);
-      const subtasks = [];
-      subtaskRows.forEach((row) => {
-        const txt = row.querySelector("input").value.trim();
-        if (txt) {
-          subtasks.push({ text: txt, done: row.dataset.done === "true" });
-        }
-      });
-
-      const existing = editId ? appData.tasks[editId] : null;
-      const taskId = editId || `t_${Date.now()}`;
-      const existingTasks = getTasksForStudent(studentKey);
-      const maxOrder = existingTasks.reduce((max, t) => Math.max(max, t.order || 0), 0);
-
-      const taskObj = {
-        id: taskId,
-        studentKey,
-        type,
-        univId,
-        univIds,
-        posGroup: document.getElementById(`${prefix}task-pos-group`).value,
-        detail: document.getElementById(`${prefix}task-detail`).value.trim(),
-        title,
-        deadline: document.getElementById(`${prefix}task-deadline`).value,
-        deadlineType: document.getElementById(`${prefix}task-deadline-type`).value,
-        subtasks,
-        memo: document.getElementById(`${prefix}task-memo`).value.trim(),
-        url: document.getElementById(`${prefix}task-url`).value.trim(),
-        locked: document.getElementById(`${prefix}task-locked`).checked,
-        completed: existing ? Boolean(existing.completed) : false,
-        studentMemo: existing ? (existing.studentMemo || "") : "",
-        order: existing ? (existing.order || maxOrder + 1) : maxOrder + 1
-      };
-
-      updateTaskInDB(taskId, taskObj);
-      return true;
+      isQuickModalOpen = false;
+      const modal = document.getElementById('quick-task-modal');
+      if (modal) modal.classList.add('hidden');
     }
 
-    // クイックモーダルの開閉イベント
-    document.getElementById("quick-add-task-btn").onclick = () => {
-      document.getElementById("modal-task-form-title").textContent = "新規タスクの追加";
-      fillTaskForm("modal-", null);
-      document.getElementById("quick-task-modal").classList.remove("hidden");
-    };
+    function openQuickTaskModalForAdd() {
+      if (currentMode !== 'ADMIN') return;
+      populateStudentDropdowns();
+      resetTaskForm(false);
 
-    window.openQuickEditModal = (taskId) => {
-      const task = appData.tasks[taskId];
-      if (!task) return;
-      document.getElementById("modal-task-form-title").textContent = "タスクの編集";
-      fillTaskForm("modal-", task);
-      document.getElementById("quick-task-modal").classList.remove("hidden");
-    };
+      // 現在選択中の受験生タブ・大学タブを自動セット
+      document.getElementById('task-target').value = selectedStudent;
+      const preUniv = selectedUnivTab !== 'ALL' ? selectedUnivTab : '';
+      updateTaskUnivInputs(preUniv, preUniv ? [preUniv] : []);
 
-    function closeQuickModal() {
-      document.getElementById("quick-task-modal").classList.add("hidden");
+      // モーダル内のキャンセルボタンでもモーダルを閉じられるよう表示
+      document.getElementById('cancel-edit-btn').classList.remove('hidden');
+      attachTaskFormToQuickModal();
+      document.getElementById('task-title').focus();
     }
 
-    document.getElementById("close-quick-modal-btn").onclick = closeQuickModal;
-    document.getElementById("modal-cancel-btn").onclick = closeQuickModal;
-    document.getElementById("modal-task-type").onchange = () => toggleTaskTypeRows("modal-");
-    document.getElementById("modal-add-subtask-field-btn").onclick = () => addSubtaskEditorRow("modal-");
-    document.getElementById("modal-save-task-btn").onclick = () => {
-      if (collectAndSaveTaskForm("modal-")) {
-        closeQuickModal();
+    function openQuickTaskModalForEdit(task) {
+      if (currentMode !== 'ADMIN') return;
+      populateStudentDropdowns();
+      fillTaskFormForEdit(task);
+      attachTaskFormToQuickModal();
+    }
+
+    document.getElementById('quick-add-task-btn').addEventListener('click', openQuickTaskModalForAdd);
+    document.getElementById('close-quick-modal-btn').addEventListener('click', () => {
+      resetTaskForm(false);
+      closeQuickTaskModal();
+    });
+    document.getElementById('quick-task-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'quick-task-modal') {
+        resetTaskForm(false);
+        closeQuickTaskModal();
       }
-    };
-
-    // ==========================================
-    // 8. 設定モード画面の処理
-    // ==========================================
-    document.getElementById("toggle-settings-btn").onclick = () => {
-      document.getElementById("task-view").classList.add("hidden");
-      document.getElementById("settings-view").classList.remove("hidden");
-      fillTaskForm("", null);
-      document.getElementById("task-form-title").textContent = "新規タスクの登録";
-      document.getElementById("cancel-edit-task-btn").classList.add("hidden");
-      initManageFilterSelect();
-      refreshAllViews();
-    };
-
-    document.getElementById("back-to-tasks-btn").onclick = showTaskView;
-    function showTaskView() {
-      document.getElementById("settings-view").classList.add("hidden");
-      document.getElementById("task-view").classList.remove("hidden");
-      refreshAllViews();
-    }
-
-    document.querySelectorAll(".settings-subtab").forEach((btn) => {
-      btn.onclick = () => {
-        document.querySelectorAll(".settings-subtab").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const target = btn.dataset.subtab;
-        ["tasks", "univs", "modes"].forEach((s) => {
-          document.getElementById(`subview-${s}`).classList.toggle("hidden", s !== target);
-        });
-      };
     });
 
-    document.getElementById("task-type").onchange = () => toggleTaskTypeRows("");
-    document.getElementById("add-subtask-field-btn").onclick = () => addSubtaskEditorRow("");
-    document.getElementById("save-task-btn").onclick = () => {
-      if (collectAndSaveTaskForm("")) {
-        fillTaskForm("", null);
-        document.getElementById("task-form-title").textContent = "新規タスクの登録";
-        document.getElementById("cancel-edit-task-btn").classList.add("hidden");
-      }
-    };
-    document.getElementById("cancel-edit-task-btn").onclick = () => {
-      fillTaskForm("", null);
-      document.getElementById("task-form-title").textContent = "新規タスクの登録";
-      document.getElementById("cancel-edit-task-btn").classList.add("hidden");
-    };
+    // ==========================================
+    // 9. 設定モード（サブタブ切替・大学登録＆並び替え）
+    // ==========================================
+    document.getElementById('toggle-settings-btn').addEventListener('click', () => {
+      if (currentMode !== 'ADMIN') return;
+      editingMemoTaskId = null;
+      editingAdminMemoTaskId = null;
+      isEditingUnivMemo = false;
+      closeQuickTaskModal();
+      document.getElementById('task-view').classList.add('hidden');
+      document.getElementById('settings-view').classList.remove('hidden');
+      populateStudentDropdowns();
+      resetTaskForm(false);
+      renderManageTaskList();
+      renderUnivManageList();
+      renderModeSettings();
+    });
 
-    function initManageFilterSelect() {
-      const sel = document.getElementById("manage-filter-student");
-      sel.innerHTML = "";
-      ["B", "C", "D"].forEach((k) => {
-        const opt = document.createElement("option");
-        opt.value = k;
-        opt.textContent = `${appData.modes[k]?.name || k} のタスク一覧`;
-        sel.appendChild(opt);
+    document.getElementById('back-to-tasks-btn').addEventListener('click', () => {
+      closeQuickTaskModal();
+      document.getElementById('settings-view').classList.add('hidden');
+      document.getElementById('task-view').classList.remove('hidden');
+      renderUnivTabs();
+      renderUnivMemoSection();
+      renderTasks();
+    });
+
+    document.querySelectorAll('.settings-subtab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.settings-subtab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.subtab;
+        document.getElementById('subview-tasks').classList.toggle('hidden', target !== 'tasks');
+        document.getElementById('subview-univs').classList.toggle('hidden', target !== 'univs');
+        document.getElementById('subview-modes').classList.toggle('hidden', target !== 'modes');
       });
-      sel.value = activeStudentKey;
-      sel.onchange = renderManageTaskList;
+    });
+
+    function populateStudentDropdowns() {
+      const prevSingleUniv = document.getElementById('task-univ-select')?.value || '';
+      const prevMultiUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+
+      const ids = ['task-target', 'manage-filter-student', 'univ-manage-student'];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = STUDENT_KEYS.map(k => `
+          <option value="${k}">${escapeHtml(modesData[k]?.name || k)}</option>
+        `).join('');
+        if (prev && STUDENT_KEYS.includes(prev)) el.value = prev;
+      });
+      updateTaskUnivInputs(prevSingleUniv, prevMultiUnivs);
     }
 
-    function renderManageTaskList() {
-      const container = document.getElementById("manage-task-list");
-      const sKey = document.getElementById("manage-filter-student").value || "B";
-      const tasks = getTasksForStudent(sKey).sort((a, b) => {
-        const pwA = POS_WEIGHT[a.posGroup || "NORMAL"] || 2;
-        const pwB = POS_WEIGHT[b.posGroup || "NORMAL"] || 2;
-        if (pwA !== pwB) return pwA - pwB;
-        return (a.order || 0) - (b.order || 0);
-      });
+    document.getElementById('univ-manage-student').addEventListener('change', renderUnivManageList);
 
-      if (tasks.length === 0) {
-        container.innerHTML = `<div class="empty-state">登録されたタスクはありません</div>`;
+    document.getElementById('add-univ-btn').addEventListener('click', () => {
+      const student = document.getElementById('univ-manage-student').value;
+      const input = document.getElementById('new-univ-name');
+      const name = input.value.trim();
+      if (!name) {
+        showNotice('大学名を入力してください。');
+        return;
+      }
+      const list = [...(univsData[student] || [])];
+      if (list.includes(name)) {
+        showNotice('すでに登録されている大学です。');
+        return;
+      }
+      list.push(name);
+      univsRef.child(student).set(list).then(() => {
+        input.value = '';
+        showNotice(`${name} を追加しました。`);
+      });
+    });
+
+    function renderUnivManageList() {
+      const container = document.getElementById('univ-manage-list');
+      const student = document.getElementById('univ-manage-student').value || 'B';
+      const list = univsData[student] || [];
+
+      if (list.length === 0) {
+        container.innerHTML = '<div class="empty-state" style="padding: 18px;">まだ大学が登録されていません。上の入力欄から追加してください。</div>';
         return;
       }
 
-      container.innerHTML = "";
-      ["TOP", "NORMAL", "BOTTOM"].forEach((group) => {
-        const groupTasks = tasks.filter((t) => (t.posGroup || "NORMAL") === group);
-        if (groupTasks.length === 0) return;
-
-        const header = document.createElement("div");
-        header.className = "manage-group-header";
-        header.textContent = `表示位置：${POS_LABEL[group]}（${groupTasks.length}件）`;
-        container.appendChild(header);
-
-        groupTasks.forEach((t, idx) => {
-          const item = document.createElement("div");
-          item.className = "manage-task-item";
-          const uLabel = t.type === "COMMON" ? "共通" : (appData.univs.find((u) => u.id === t.univId)?.name || "");
-          item.innerHTML = `
-            <div class="order-controls">
-              <button type="button" class="order-btn" ${idx === 0 ? "disabled" : ""} onclick="moveTaskOrder('${t.id}', -1)">▲</button>
-              <button type="button" class="order-btn" ${idx === groupTasks.length - 1 ? "disabled" : ""} onclick="moveTaskOrder('${t.id}', 1)">▼</button>
-            </div>
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:0.75rem; color:var(--muted); font-weight:700;">[${escapeHtml(uLabel)}] ${t.deadline ? escapeHtml(t.deadline) : ""}</div>
-              <div style="font-weight:700; font-size:0.92rem;">${escapeHtml(t.title)}</div>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn-outline btn-xs" onclick="editTaskInSettings('${t.id}')">編集</button>
-              <button type="button" class="btn-danger btn-xs" onclick="deleteTaskWithConfirm('${t.id}')">削除</button>
-            </div>
-          `;
-          container.appendChild(item);
-        });
-      });
-    }
-
-    window.moveTaskOrder = (taskId, dir) => {
-      const target = appData.tasks[taskId];
-      if (!target) return;
-      const group = target.posGroup || "NORMAL";
-      const list = getTasksForStudent(target.studentKey)
-        .filter((t) => (t.posGroup || "NORMAL") === group)
-        .sort((a, b) => (a.order || 0) - (b.order || 0));
-      const idx = list.findIndex((t) => t.id === taskId);
-      const swapIdx = idx + dir;
-      if (swapIdx < 0 || swapIdx >= list.length) return;
-
-      const tempOrder = list[idx].order;
-      list[idx].order = list[swapIdx].order;
-      list[swapIdx].order = tempOrder;
-      saveAllToDB();
-    };
-
-    window.editTaskInSettings = (taskId) => {
-      const task = appData.tasks[taskId];
-      if (!task) return;
-      document.getElementById("task-form-title").textContent = "タスクの編集";
-      document.getElementById("cancel-edit-task-btn").classList.remove("hidden");
-      fillTaskForm("", task);
-      document.getElementById("settings-view").scrollIntoView({ behavior: "smooth" });
-    };
-
-    // 大学管理
-    document.getElementById("add-univ-btn").onclick = () => {
-      const input = document.getElementById("new-univ-name");
-      const name = input.value.trim();
-      if (!name) return;
-      appData.univs.push({ id: `u_${Date.now()}`, name, order: appData.univs.length + 1 });
-      input.value = "";
-      saveAllToDB();
-    };
-
-    function renderUnivManageList() {
-      const list = document.getElementById("univ-manage-list");
-      list.innerHTML = "";
-      appData.univs.forEach((u, idx) => {
-        const div = document.createElement("div");
-        div.className = "univ-manage-item";
-        div.innerHTML = `
+      container.innerHTML = '';
+      list.forEach((univ, idx) => {
+        const item = document.createElement('div');
+        item.className = 'univ-manage-item';
+        item.innerHTML = `
           <div class="univ-manage-left">
             <div class="order-controls-row">
-              <button type="button" class="order-btn" ${idx === 0 ? "disabled" : ""} onclick="moveUnivOrder(${idx}, -1)">▲</button>
-              <button type="button" class="order-btn" ${idx === appData.univs.length - 1 ? "disabled" : ""} onclick="moveUnivOrder(${idx}, 1)">▼</button>
+              <button type="button" class="order-btn move-univ-up" ${idx === 0 ? 'disabled' : ''} title="前へ移動">▲</button>
+              <button type="button" class="order-btn move-univ-down" ${idx === list.length - 1 ? 'disabled' : ''} title="後ろへ移動">▼</button>
             </div>
-            <span>${escapeHtml(u.name)}</span>
+            <span>${idx + 1}. ${escapeHtml(univ)}</span>
           </div>
-          <button type="button" class="btn-danger btn-xs" onclick="deleteUniv('${u.id}')">削除</button>
+          <button type="button" class="btn-danger btn-xs del-univ-btn">削除</button>
         `;
-        list.appendChild(div);
+
+        item.querySelector('.move-univ-up').onclick = () => {
+          if (idx === 0) return;
+          const next = [...list];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          univsRef.child(student).set(next);
+        };
+
+        item.querySelector('.move-univ-down').onclick = () => {
+          if (idx === list.length - 1) return;
+          const next = [...list];
+          [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+          univsRef.child(student).set(next);
+        };
+
+        const delBtn = item.querySelector('.del-univ-btn');
+        delBtn.onclick = () => {
+          if (delBtn.dataset.confirm !== 'true') {
+            delBtn.dataset.confirm = 'true';
+            delBtn.textContent = '本当に削除？';
+            setTimeout(() => {
+              if (delBtn) {
+                delBtn.dataset.confirm = 'false';
+                delBtn.textContent = '削除';
+              }
+            }, 3000);
+            return;
+          }
+          const next = list.filter((_, i) => i !== idx);
+          univsRef.child(student).set(next).then(() => {
+            showNotice(`${univ} を削除しました。`);
+          });
+        };
+
+        container.appendChild(item);
       });
     }
 
-    window.moveUnivOrder = (idx, dir) => {
-      const swap = idx + dir;
-      if (swap < 0 || swap >= appData.univs.length) return;
-      [appData.univs[idx], appData.univs[swap]] = [appData.univs[swap], appData.univs[idx]];
-      saveAllToDB();
-    };
+    // ==========================================
+    // 10. タスク登録・編集・並び替え・削除（大学選択状態の維持対応）
+    // ==========================================
+    document.getElementById('task-target').addEventListener('change', () => {
+      updateTaskUnivInputs();
+    });
+    document.getElementById('task-type').addEventListener('change', toggleTaskTypeUI);
 
-    window.deleteUniv = (univId) => {
-      if (!confirm("この大学を削除しますか？")) return;
-      appData.univs = appData.univs.filter((u) => u.id !== univId);
-      saveAllToDB();
-    };
+    function toggleTaskTypeUI() {
+      const type = document.getElementById('task-type').value;
+      document.getElementById('univ-single-row').classList.toggle('hidden', type !== 'UNIVERSITY');
+      document.getElementById('univ-multi-row').classList.toggle('hidden', type !== 'COMMON');
+    }
 
-    // モード・PIN設定
-    function renderModeSettings() {
-      const container = document.getElementById("mode-settings-list");
-      container.innerHTML = "";
-      ["ADMIN", "A", "B", "C", "D"].forEach((k) => {
-        const m = appData.modes[k];
-        if (!m) return;
-        const row = document.createElement("div");
-        row.className = "mode-setting-item";
+    function updateTaskUnivInputs(preselectedSingle = '', preselectedMulti = []) {
+      const student = document.getElementById('task-target').value || 'B';
+      const list = univsData[student] || [];
+
+      const singleSelect = document.getElementById('task-univ-select');
+      if (list.length === 0) {
+        singleSelect.innerHTML = '<option value="">（先に「大学の登録・並び替え」から大学を追加してください）</option>';
+      } else {
+        singleSelect.innerHTML = list.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+        if (preselectedSingle && list.includes(preselectedSingle)) {
+          singleSelect.value = preselectedSingle;
+        }
+      }
+
+      const multiContainer = document.getElementById('task-common-univs');
+      if (list.length === 0) {
+        multiContainer.innerHTML = '<span class="form-hint">大学が未登録です。「大学の登録・並び替え」から登録するとここに表示されます。</span>';
+      } else {
+        multiContainer.innerHTML = list.map(u => {
+          const checked = preselectedMulti.includes(u) ? 'checked' : '';
+          return `
+            <label class="checkbox-pill">
+              <input type="checkbox" name="common-univ-chk" value="${escapeHtml(u)}" ${checked}>
+              <span>${escapeHtml(u)}</span>
+            </label>
+          `;
+        }).join('');
+      }
+    }
+
+    function syncFormSubtasksFromDOM() {
+      const inputs = document.querySelectorAll('.subtask-text-input');
+      inputs.forEach((inp, idx) => {
+        if (formSubtasks[idx]) {
+          formSubtasks[idx].text = inp.value;
+        }
+      });
+    }
+
+    function renderSubtaskEditor() {
+      const container = document.getElementById('subtask-editor-list');
+      if (!container) return;
+
+      if (formSubtasks.length === 0) {
+        container.innerHTML = '<span class="form-hint">子チェックリストはまだありません（必要な場合のみ下のボタンから追加してください）。</span>';
+        return;
+      }
+
+      container.innerHTML = '';
+      formSubtasks.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'subtask-editor-item';
         row.innerHTML = `
-          <span class="mode-key-label">${k}</span>
-          <input type="text" id="mode-name-${k}" value="${escapeHtml(m.name)}" placeholder="表示名">
-          <input type="text" id="mode-pin-${k}" value="${escapeHtml(m.pin)}" maxlength="4" inputmode="numeric" placeholder="4桁PIN">
+          <div class="order-controls-row">
+            <button type="button" class="order-btn sub-up-btn" ${idx === 0 ? 'disabled' : ''} title="上へ">▲</button>
+            <button type="button" class="order-btn sub-down-btn" ${idx === formSubtasks.length - 1 ? 'disabled' : ''} title="下へ">▼</button>
+          </div>
+          <input type="text" class="subtask-text-input" value="${escapeHtml(item.text)}" placeholder="例：顔写真データアップロード">
+          <button type="button" class="btn-danger btn-xs sub-del-btn">削除</button>
         `;
+
+        row.querySelector('.sub-up-btn').onclick = () => {
+          syncFormSubtasksFromDOM();
+          if (idx === 0) return;
+          [formSubtasks[idx - 1], formSubtasks[idx]] = [formSubtasks[idx], formSubtasks[idx - 1]];
+          renderSubtaskEditor();
+        };
+
+        row.querySelector('.sub-down-btn').onclick = () => {
+          syncFormSubtasksFromDOM();
+          if (idx === formSubtasks.length - 1) return;
+          [formSubtasks[idx], formSubtasks[idx + 1]] = [formSubtasks[idx + 1], formSubtasks[idx]];
+          renderSubtaskEditor();
+        };
+
+        row.querySelector('.sub-del-btn').onclick = () => {
+          syncFormSubtasksFromDOM();
+          formSubtasks.splice(idx, 1);
+          renderSubtaskEditor();
+        };
+
         container.appendChild(row);
       });
     }
 
-    document.getElementById("save-modes-btn").onclick = () => {
-      ["ADMIN", "A", "B", "C", "D"].forEach((k) => {
-        const name = document.getElementById(`mode-name-${k}`).value.trim();
-        const pin = document.getElementById(`mode-pin-${k}`).value.trim();
-        if (name) appData.modes[k].name = name;
-        if (/^\d{4}$/.test(pin)) appData.modes[k].pin = pin;
-      });
-      saveAllToDB();
-      alert("モード名・PIN設定を保存しました。");
-    };
+    document.getElementById('add-subtask-field-btn').addEventListener('click', () => {
+      syncFormSubtasksFromDOM();
+      formSubtasks.push({ text: '', done: false });
+      renderSubtaskEditor();
+      const inputs = document.querySelectorAll('.subtask-text-input');
+      if (inputs.length > 0) inputs[inputs.length - 1].focus();
+    });
 
-    function escapeHtml(str) {
-      if (!str) return "";
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+    function fillTaskFormForEdit(task) {
+      document.getElementById('edit-task-id').value = task.id;
+      document.getElementById('task-form-title').textContent = 'タスクの編集';
+      document.getElementById('save-task-btn').textContent = '変更を保存する';
+      document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+      document.getElementById('task-target').value = task.target || 'B';
+      document.getElementById('task-type').value = task.type || 'UNIVERSITY';
+      toggleTaskTypeUI();
+      updateTaskUnivInputs(task.university || '', task.commonUnivs || []);
+
+      document.getElementById('task-position').value = String(getTaskPosition(task));
+      document.getElementById('task-detail').value = task.detail || '';
+      document.getElementById('task-title').value = task.title || '';
+
+      formSubtasks = Array.isArray(task.subtasks)
+        ? task.subtasks.filter(s => s && s.text).map(s => ({ text: s.text, done: Boolean(s.done) }))
+        : [];
+      renderSubtaskEditor();
+
+      document.getElementById('task-locked-chk').checked = Boolean(task.locked);
+      document.getElementById('task-deadline').value = task.deadline || '';
+      document.getElementById('task-deadline-type').value = task.deadlineType || '';
+      document.getElementById('task-url').value = task.url || '';
+      document.getElementById('task-memo').value = task.memo || '';
     }
 
-    initDataSync();
+    function resetTaskForm(preserveUnivSelection = false) {
+      const prevType = document.getElementById('task-type').value;
+      const prevSingleUniv = document.getElementById('task-univ-select').value;
+      const prevMultiUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+
+      document.getElementById('edit-task-id').value = '';
+      document.getElementById('task-form-title').textContent = '新規タスクの登録';
+      document.getElementById('save-task-btn').textContent = 'タスクを保存する';
+      document.getElementById('cancel-edit-btn').classList.add('hidden');
+
+      if (preserveUnivSelection) {
+        document.getElementById('task-type').value = prevType;
+        toggleTaskTypeUI();
+        updateTaskUnivInputs(prevSingleUniv, prevMultiUnivs);
+      } else {
+        document.getElementById('task-type').value = 'UNIVERSITY';
+        toggleTaskTypeUI();
+        updateTaskUnivInputs();
+      }
+
+      document.getElementById('task-position').value = '2';
+      document.getElementById('task-detail').value = '';
+      document.getElementById('task-title').value = '';
+      formSubtasks = [];
+      renderSubtaskEditor();
+      document.getElementById('task-locked-chk').checked = false;
+      document.getElementById('task-deadline').value = '';
+      document.getElementById('task-deadline-type').value = '';
+      document.getElementById('task-url').value = '';
+      document.getElementById('task-memo').value = '';
+    }
+
+    document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+      if (isQuickModalOpen) {
+        resetTaskForm(false);
+        closeQuickTaskModal();
+      } else {
+        resetTaskForm(true);
+      }
+    });
+
+    document.getElementById('save-task-btn').addEventListener('click', () => {
+      if (currentMode !== 'ADMIN') return;
+
+      syncFormSubtasksFromDOM();
+      const editId = document.getElementById('edit-task-id').value;
+      const target = document.getElementById('task-target').value;
+      const type = document.getElementById('task-type').value;
+      const university = document.getElementById('task-univ-select').value;
+      const commonUnivs = Array.from(document.querySelectorAll('input[name="common-univ-chk"]:checked')).map(el => el.value);
+      const position = Number(document.getElementById('task-position').value) || 2;
+      const detail = document.getElementById('task-detail').value.trim();
+      const title = document.getElementById('task-title').value.trim();
+      const locked = document.getElementById('task-locked-chk').checked;
+      const deadline = document.getElementById('task-deadline').value.trim();
+      const deadlineType = document.getElementById('task-deadline-type').value.trim();
+      const url = document.getElementById('task-url').value.trim();
+      const memo = document.getElementById('task-memo').value.trim();
+
+      const cleanSubtasks = formSubtasks
+        .map(s => ({ text: (s.text || '').trim(), done: Boolean(s.done) }))
+        .filter(s => s.text !== '');
+
+      if (type === 'UNIVERSITY' && !university) {
+        showNotice('対象の大学を選択してください（未登録の場合は先に大学を追加してください）。');
+        return;
+      }
+      if (type === 'COMMON' && commonUnivs.length === 0) {
+        showNotice('共通タスクを表示する大学を1つ以上チェックしてください。');
+        return;
+      }
+      if (!title) {
+        showNotice('タスク内容を入力してください。');
+        return;
+      }
+
+      const payload = {
+        target,
+        type,
+        university: type === 'UNIVERSITY' ? university : '',
+        commonUnivs: type === 'COMMON' ? commonUnivs : [],
+        position,
+        detail,
+        title,
+        subtasks: cleanSubtasks,
+        locked,
+        deadline,
+        deadlineType: deadline ? deadlineType : '',
+        url,
+        memo,
+        updatedAt: firebase.database.ServerValue.TIMESTAMP
+      };
+
+      const wasQuickModal = isQuickModalOpen;
+
+      if (editId) {
+        tasksRef.child(editId).update(payload).then(() => {
+          resetTaskForm(!wasQuickModal);
+          if (wasQuickModal) closeQuickTaskModal();
+          showNotice('タスクを更新しました。');
+        });
+      } else {
+        const sameGroupTasks = getStudentTasks(target).filter(t => getTaskPosition(t) === position);
+        const maxOrder = sameGroupTasks.reduce((max, t, idx) => Math.max(max, typeof t.order === 'number' ? t.order : idx), -1);
+        payload.order = maxOrder + 1;
+        payload.completed = false;
+        payload.studentMemo = '';
+        payload.createdAt = firebase.database.ServerValue.TIMESTAMP;
+
+        tasksRef.push(payload).then(() => {
+          document.getElementById('manage-filter-student').value = target;
+          resetTaskForm(!wasQuickModal);
+          if (wasQuickModal) closeQuickTaskModal();
+          showNotice('新しいタスクを登録しました。');
+        });
+      }
+    });
+
+    document.getElementById('manage-filter-student').addEventListener('change', renderManageTaskList);
+
+    function renderManageTaskList() {
+      const container = document.getElementById('manage-task-list');
+      const filterStudent = document.getElementById('manage-filter-student').value || 'B';
+      if (!container) return;
+
+      const allTasks = getStudentTasks(filterStudent);
+
+      if (allTasks.length === 0) {
+        container.innerHTML = '<div class="empty-state" style="padding: 20px;">この対象者の登録済みタスクはありません。</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+      let globalIdx = 0;
+
+      [1, 2, 3].forEach((posNum) => {
+        const groupTasks = allTasks.filter(t => getTaskPosition(t) === posNum);
+        if (groupTasks.length === 0) return;
+
+        const header = document.createElement('div');
+        header.className = 'manage-group-header';
+        header.innerHTML = `<span>${POSITION_LABELS[posNum]}</span><span>${groupTasks.length}件</span>`;
+        container.appendChild(header);
+
+        groupTasks.forEach((task, indexInGroup) => {
+          globalIdx++;
+          const row = document.createElement('div');
+          row.className = 'manage-task-item';
+
+          const tagText = task.type === 'COMMON'
+            ? `🔗 共通 (${(task.commonUnivs || []).join(', ')})`
+            : `🏫 ${task.university || '大学未指定'}`;
+
+          const subCount = Array.isArray(task.subtasks) ? task.subtasks.filter(s => s && s.text).length : 0;
+          const subBadge = subCount > 0 ? ` / ☑️子項目${subCount}件` : '';
+          const lockBadge = task.locked ? ' / 🔒ロック中' : '';
+
+          const deadlineBadge = task.deadline
+            ? ` / 期限:${task.deadline}${task.deadlineType ? `(${task.deadlineType})` : ''}`
+            : '';
+
+          row.innerHTML = `
+            <div class="order-controls">
+              <button type="button" class="order-btn move-up" ${indexInGroup === 0 ? 'disabled' : ''} title="グループ内で上へ移動">▲</button>
+              <button type="button" class="order-btn move-down" ${indexInGroup === groupTasks.length - 1 ? 'disabled' : ''} title="グループ内で下へ移動">▼</button>
+            </div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 0.76rem; color: var(--muted); font-weight: 700;">
+                ${globalIdx}. ${escapeHtml(tagText)}${escapeHtml(subBadge)}${escapeHtml(lockBadge)}${escapeHtml(deadlineBadge)} ${task.completed ? '✅完了済' : ''}
+              </div>
+              <div style="font-size: 0.92rem; font-weight: 700; word-break: break-word;">${escapeHtml(task.title)}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-shrink: 0;">
+              <button type="button" class="btn-outline btn-xs edit-btn">編集</button>
+              <button type="button" class="btn-danger btn-xs delete-btn">削除</button>
+            </div>
+          `;
+
+          row.querySelector('.move-up').onclick = () => swapTaskOrder(groupTasks, indexInGroup, indexInGroup - 1);
+          row.querySelector('.move-down').onclick = () => swapTaskOrder(groupTasks, indexInGroup, indexInGroup + 1);
+
+          row.querySelector('.edit-btn').onclick = () => {
+            fillTaskFormForEdit(task);
+            document.getElementById('settings-view').scrollIntoView({ behavior: 'smooth' });
+          };
+
+          const delBtn = row.querySelector('.delete-btn');
+          delBtn.onclick = () => {
+            if (delBtn.dataset.confirm !== 'true') {
+              delBtn.dataset.confirm = 'true';
+              delBtn.textContent = '本当に削除？';
+              setTimeout(() => {
+                if (delBtn) {
+                  delBtn.dataset.confirm = 'false';
+                  delBtn.textContent = '削除';
+                }
+              }, 3000);
+              return;
+            }
+            tasksRef.child(task.id).remove().then(() => {
+              if (document.getElementById('edit-task-id').value === task.id) {
+                resetTaskForm(true);
+              }
+              showNotice('タスクを削除しました。');
+            });
+          };
+
+          container.appendChild(row);
+        });
+      });
+    }
+
+    function swapTaskOrder(groupTasks, idxA, idxB) {
+      if (idxB < 0 || idxB >= groupTasks.length) return;
+      const reordered = [...groupTasks];
+      const temp = reordered[idxA];
+      reordered[idxA] = reordered[idxB];
+      reordered[idxB] = temp;
+
+      const updates = {};
+      reordered.forEach((t, i) => {
+        updates[`${t.id}/order`] = i;
+      });
+      tasksRef.update(updates);
+    }
+
+    // ==========================================
+    // 11. モード名・4桁PIN設定
+    // ==========================================
+    function renderModeSettings() {
+      const container = document.getElementById('mode-settings-list');
+      if (!container) return;
+
+      container.innerHTML = MODE_KEYS.map(key => {
+        const item = modesData[key] || DEFAULT_MODES[key];
+        return `
+          <div class="mode-setting-item">
+            <span class="mode-key-label">${MODE_SHORT_LABELS[key]}</span>
+            <input type="text" id="setting-name-${key}" value="${escapeHtml(item.name)}" placeholder="表示名">
+            <input type="text" id="setting-pin-${key}" value="${escapeHtml(item.pin)}" maxlength="4" inputmode="numeric" placeholder="4桁PIN">
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('save-modes-btn').addEventListener('click', () => {
+      if (currentMode !== 'ADMIN') return;
+
+      const updatedModes = {};
+      for (const key of MODE_KEYS) {
+        const nameVal = document.getElementById(`setting-name-${key}`).value.trim();
+        const pinVal = document.getElementById(`setting-pin-${key}`).value.trim();
+
+        if (!nameVal) {
+          showNotice(`${MODE_SHORT_LABELS[key]}の表示名を入力してください。`);
+          return;
+        }
+        if (!/^\d{4}$/.test(pinVal)) {
+          showNotice(`${MODE_SHORT_LABELS[key]}のPINは4桁の半角数字にしてください。`);
+          return;
+        }
+        updatedModes[key] = { name: nameVal, pin: pinVal };
+      }
+
+      modesRef.set(updatedModes).then(() => {
+        showNotice('モード名とPINを保存しました。');
+      });
+    });
+
+    // ==========================================
+    // 12. ユーティリティ＆イベント初期化
+    // ==========================================
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showNotice(message) {
+      let toast = document.getElementById('app-toast');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'app-toast';
+        toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 20px;border-radius:999px;font-size:0.85rem;font-weight:700;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.2s;white-space:nowrap;';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.style.opacity = '1';
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+    }
+
+    document.getElementById('login-btn').addEventListener('click', attemptLogin);
+    document.getElementById('pin-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') attemptLogin();
+    });
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      currentMode = null;
+      editingMemoTaskId = null;
+      editingAdminMemoTaskId = null;
+      isEditingUnivMemo = false;
+      closeQuickTaskModal();
+      document.getElementById('app-screen').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      renderModeSelectGrid();
+    });
   </script>
 </body>
 </html>
